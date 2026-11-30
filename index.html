@@ -1474,9 +1474,10 @@ const SECTIONS = [
           { role: 'Implementation owner' }
         ],
         addLabel: 'Add a role'
-      }
+      },
+      { key: 'readers', label: 'How many people will read the reports and dashboards?', type: 'text', placeholder: 'e.g. about 12: sponsors, superintendents and the safety team', fill: 'How many people will read the reports and dashboards, and who they are, like "about 12: the sponsors, superintendents and the safety team".' }   // feeds BI users in Price this deal (Trey, Nov 30)
     ],
-    leaves: d => (d.rows || []).filter(r => r.customer).map(r => r.role + ': ' + r.customer)
+    leaves: d => (d.rows || []).filter(r => r.customer).map(r => r.role + ': ' + r.customer).concat(d.readers ? ['Read the reports: ' + d.readers] : [])
   },
   {
     key: 'align', rollout: true, when: 'When safety and operations need to agree what a good conversation looks like before anything rolls out.', branch: 'who', title: 'Leader alignment', short: 'leader alignment',
@@ -2273,7 +2274,8 @@ SECTIONS.push(
       { key: 'callIt', label: 'Which of these do your crews do? Pick all that apply.', type: 'checks', options: ['Pre-task plan', 'JSA', 'JHA', 'Morning huddle', 'Job briefing or tailboard', 'Toolbox talk'], fill: 'Every kind they do, as a list: a JSA on each task, a daily pre-task plan and tailboard talks are all different.' },   // pick more than one (Scott F, Nov 25); plans saved with one answer are turned into a list by migrate()
       { key: 'count', label: 'How many do you take part in yourself in a month?', type: 'text' },
       { key: 'measure', label: 'How do you measure whether they work today?', type: 'textarea' },
-      { key: 'system', label: 'What do you use to capture them today?', type: 'select', buttons: true, options: ['', 'Paper', 'A digital form or app', 'Paper and digital'] }   // buttons (Scott F, Nov 25); a typed answer saved before still shows as Something else
+      { key: 'system', label: 'What do you use to capture them today?', type: 'select', buttons: true, options: ['', 'Paper', 'A digital form or app', 'Paper and digital'] },   // buttons (Scott F, Nov 25); a typed answer saved before still shows as Something else
+      { key: 'readers', label: "Who looks at the plans once they're done, and how many?", type: 'text', placeholder: 'e.g. about 6: superintendents and the safety manager', fill: 'How many people read the finished plans or reports, and who they are, like "about 6: superintendents and the safety manager".' }   // feeds BI users in Price this deal (Trey, Nov 30)
     ],
     leaves: d => [d.doing, d.worth && 'Worth it: ' + d.worth, ...(d.working || []).filter(r => r.what).slice(0, 2).map(r => 'Working: ' + r.what), pxCalls(d) && 'Crews do: ' + pxCalls(d), d.score && 'Today: ' + d.score + ' of 10' + (d.target ? ', goal ' + d.target : ''), d.system && 'Uses: ' + d.system]
   },
@@ -3649,9 +3651,11 @@ const money = v => typeof v === 'number' ? '$' + v.toLocaleString('en-US', { min
 /* Each box's name links to where the plan already asked about it (Trey, Nov 30: Users goes to "How many foremen
    or crew leaders" on step 1). Boxes the plan never asks about stay plain. */
 function priceFrom(p) {
-  return p.meta.template === 'prospect'
-    ? { users: { sec: 'pxWho', field: 'leaders' } }
-    : { users: { sec: 'economics', field: 'crews' }, svc: { sec: 'economics', field: 'hours' } };
+  const all = p.meta.template === 'prospect'
+    ? { users: { sec: 'pxWho', field: 'leaders' }, bi: { sec: 'pxToday', field: 'readers' } }
+    : { users: { sec: 'economics', field: 'crews' }, bi: { sec: 'owners', field: 'readers' }, svc: { sec: 'economics', field: 'hours' } };
+  const vis = new Set(visibleSections(p).map(s => s.key).concat(PX_BASE));
+  return Object.fromEntries(Object.entries(all).filter(([, v]) => vis.has(v.sec)));   // only questions this plan has
 }
 function priceJump(p, k) {
   const src = priceFrom(p)[k]; if (!src) return;
@@ -3667,7 +3671,10 @@ function priceJump(p, k) {
 }
 function priceIns(p) {
   const q = p.meta.quote || {}, i = Object.assign({}, q.in || {});
-  if (i.users == null && p.meta.template === 'prospect') { const n = String(((p.data.pxWho || {}).leaders) || '').match(/\d[\d,]*/); if (n) i.users = n[0].replace(/,/g, ''); }   // their crew leaders, to start from
+  const num = (sec, f) => { const n = String(((p.data[sec] || {})[f]) || '').match(/\d[\d,]*/); return n ? n[0].replace(/,/g, '') : null; };
+  if (i.users == null && p.meta.template === 'prospect' && num('pxWho', 'leaders')) i.users = num('pxWho', 'leaders');   // their crew leaders, to start from
+  const rd = p.meta.template === 'prospect' ? num('pxToday', 'readers') : num('owners', 'readers');
+  if (i.bi == null && rd) i.bi = rd;   // who reads the plans or reports, to start from
   return i;
 }
 function priceBoxHtml(p) {
