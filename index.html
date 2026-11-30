@@ -215,6 +215,7 @@ label .start-tag { margin-left: 8px; vertical-align: 1px; }
 .hs-signed .qs-more { margin: 0 0 0 6px; }
 .hs-link { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
 .hs-link b { color: var(--ink); }
+.ta-hint { padding: 9px 10px; font-size: 13px; color: var(--muted); }
 .ta-list { position: fixed; z-index: 70; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 28px rgba(20, 30, 50, .16); max-height: 300px; overflow: auto; padding: 4px; }
 .ta-item { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 7px; font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; }
 .ta-item small { display: block; color: var(--faint); font-size: 12px; }
@@ -470,7 +471,7 @@ body.slides .doc-page.on { display: flex; }
 .price-ins { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 10px 0; }
 .price-in span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .price-in input { width: 100%; }
-.price-src { color: var(--blue, #2f6fdb); text-decoration: underline dotted; text-underline-offset: 3px; }
+a.price-src { color: var(--blue, #2f6fdb); text-decoration: underline dotted; text-underline-offset: 3px; }
 .field.flash { animation: fieldFlash 1.6s ease-out; border-radius: 8px; }
 @keyframes fieldFlash { 0%, 40% { box-shadow: 0 0 0 4px rgba(47,111,219,.35); background: rgba(47,111,219,.06); } 100% { box-shadow: 0 0 0 4px rgba(47,111,219,0); background: transparent; } }
 .price-act { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -530,6 +531,7 @@ body.calc-open .work { width: 100%; max-width: 1080px; margin: 0 auto; }
 .calc-for .logo-pick input { width: 100%; min-width: 0; }
 .calc-for .field > label { font-size: 12px; color: var(--muted); font-weight: 400; }
 .calc-pdf.wait { opacity: .55; }
+.calc-linked { margin: 8px 0 0; font-size: 13.5px; color: var(--ink); background: var(--amber-soft); border-radius: 8px; padding: 7px 10px; display: inline-block; }
 .calc-from-h { margin-top: 10px !important; padding-top: 14px; border-top: 1px solid var(--line); }
 .calc-for .logo-search { margin-top: -4px; }
 .cp-who { display: flex; gap: 56px; margin-top: 12px; }
@@ -3771,8 +3773,14 @@ function calcForGet() {   // what's saved, with who it's from filled from the si
 }
 function calcForSave(f) { try { localStorage.setItem('spb.calcFor', JSON.stringify(f)); } catch (e) {} }
 const CALC_IN = [['users', 'Users', 1], ['bi', 'BI users', 1], ['impl', 'Implementation hours', 1], ['svc', 'Service hours (annual)', 1], ['disc', 'Applied discount %', 0.5]];
-function calcIns() { try { return JSON.parse(localStorage.getItem('spb.calc') || 'null') || { users: 20, bi: 0, impl: 0, svc: 0, disc: 0 }; } catch (e) { return { users: 20, bi: 0, impl: 0, svc: 0, disc: 0 }; } }
-function calcSave(i) { try { localStorage.setItem('spb.calc', JSON.stringify(i)); } catch (e) {} }
+function calcIns() {
+  const p = calcPlan(); if (p) { const i = priceIns(p); ['bi', 'impl', 'svc', 'disc'].forEach(k => { if (i[k] == null) i[k] = 0; }); return i; }
+  try { return JSON.parse(localStorage.getItem('spb.calc') || 'null') || { users: 20, bi: 0, impl: 0, svc: 0, disc: 0 }; } catch (e) { return { users: 20, bi: 0, impl: 0, svc: 0, disc: 0 }; }
+}
+function calcSave(i) {
+  const p = calcPlan(); if (p) { const q = p.meta.quote = Object.assign({}, p.meta.quote || {}); q.in = Object.assign({}, i); saveSoon(); return; }
+  try { localStorage.setItem('spb.calc', JSON.stringify(i)); } catch (e) {}
+}
 function calcHtml() {
   const i = calcIns(), live = authHere(), fr = calcForGet();
   const gate = !live ? `<p class="price-note">The calculator runs on the live page when you're signed in. <a href="${PRICE_SHEET_URL}" target="_blank" rel="noopener">Open the sheet</a></p>`
@@ -3780,8 +3788,9 @@ function calcHtml() {
     : !auth ? `<p class="price-note"><button class="btn small primary" data-cmd="signin">Sign in with Google</button> to run the shared calculator. Sign in once and it keeps working here after you sign out.</p>` : '';
   return `<div class="calc">
     <div class="calc-head"><div><div class="sec-branch">FactorLab only</div><h2 class="calc-h">Pricing calculator</h2>
-      <p class="sec-intro">The shared pricing calculator, run live with its own formulas. Nothing you type here changes the sheet.</p></div>
-      <div class="calc-head-act"><button class="btn primary calc-pdf" data-action="calc-pdf" id="calcPdf">Print PDF</button><button class="btn" data-action="calc-reset">Reset</button><a class="btn" href="${PRICE_SHEET_URL}" target="_blank" rel="noopener">Open the sheet</a><button class="btn ghost" data-action="calc-close">Back</button></div></div>
+      <p class="sec-intro">The shared pricing calculator, run live with its own formulas. Nothing you type here changes the sheet.</p>
+      ${calcPlan() ? `<p class="calc-linked">Pricing <b>${esc(calcPlan().meta.account || 'this plan')}</b>. These are the plan's own numbers: what you change here changes the price in the plan, and the other way round.</p>` : ''}</div>
+      <div class="calc-head-act"><button class="btn primary calc-pdf" data-action="calc-pdf" id="calcPdf">Print PDF</button><button class="btn" data-action="calc-reset">Reset</button><a class="btn" href="${PRICE_SHEET_URL}" target="_blank" rel="noopener">Open the sheet</a><button class="btn ghost" data-action="calc-close">${cur() ? 'Back to the plan' : 'Back'}</button></div></div>
     ${gate}
     <div class="calc-grid">
       <div class="calc-left">
@@ -3878,6 +3887,24 @@ async function bookKeep(out, x) {   // a signed-in answer: keep the sheet's numb
   } catch (e) { /* not checked this time; signed out keeps asking for a sign-in until it is */ }
   finally { bookChecking = false; }
 }
+/* One way to price (Trey, Nov 30, 2026: the plan's price box and the Calculator page are one calculation).
+   Signed in, the helper reads the sheet (and keeps the checked copy fresh); signed out or out of reach, the
+   checked copy in this browser does the same sums. */
+async function priceGet(x) {
+  if (auth) {
+    try { const out = await hsCall('price', Object.assign({ full: true }, x)); bookKeep(out, x); return out; }
+    catch (e) { const b = bookOk(); if (!b || /price by hand|check the numbers/i.test(String(e.message || e))) throw e; const o = bookCalc(b, x); o.offline = true; return o; }
+  }
+  const b = bookOk(); if (!b) throw new Error('Sign in with Google to price it.'); return bookCalc(b, x);
+}
+const priceMsg = e => String(e.message || e).replace(/Couldn't reach HubSpot\. Type it in by hand\./, "Couldn't reach the pricing helper. Open the sheet instead.").replace(/HubSpot didn't answer\. Type it in by hand\./, "The pricing helper didn't answer. Open the sheet instead.");
+/* With a plan open, the Calculator page IS that plan's price: its boxes are the plan's price boxes (meta.quote),
+   and every answer is saved in the plan, so the box on Account economics or The follow-up meeting shows it. */
+function calcPlan() { return calcOpen && cur() ? cur() : null; }
+function priceKeep(p, i, out) {   // the plan's copy of the answer: everything but the sheet's tables
+  const o = Object.assign({}, out); delete o.sheet;
+  p.meta.quote = { in: Object.assign({}, i), ran: Object.assign({}, i), out: o, at: new Date().toISOString() }; saveSoon();
+}
 async function calcRun() {
   if (!calcCan()) return;
   const i = calcIns(), n = k => { const v = String(i[k] == null ? '' : i[k]).trim(); return v === '' ? 0 : Number(v); };
@@ -3886,14 +3913,11 @@ async function calcRun() {
   const x = { users: n('users'), bi: n('bi'), impl: n('impl'), svc: n('svc'), disc: n('disc') };
   try {
     if ([x.users, x.bi, x.impl, x.svc, x.disc].some(v => !isFinite(v) || v < 0) || x.disc > 100) throw new Error('Check the numbers you typed.');
-    const ask = JSON.stringify(i);
-    let out = null;
-    if (auth) {
-      try { out = await hsCall('price', Object.assign({ full: true }, x)); bookKeep(out, x); }
-      catch (e) { const b = bookOk(); if (!b || /price by hand|check the numbers/i.test(String(e.message || e))) throw e; out = bookCalc(b, x); out.offline = true; }
-    } else out = bookCalc(bookOk(), x);
+    const ask = JSON.stringify(i), p = calcPlan();
+    const out = await priceGet(x);
     if (seq !== calcSeq) return;   // a newer change is already on its way
     calcOut = out; calcRan = ask;
+    if (p && p === cur()) priceKeep(p, i, out);
   } catch (e) { if (seq !== calcSeq) return; calcErr = String(e.message || e).replace(/Couldn't reach HubSpot\. Type it in by hand\./, "Couldn't reach the pricing helper. Open the sheet instead.").replace(/HubSpot didn't answer\. Type it in by hand\./, "The pricing helper didn't answer. Open the sheet instead."); }
   calcBusy = false; calcPaint();
 }
@@ -3971,9 +3995,9 @@ function calcSoon() { clearTimeout(calcTimer); calcTimer = setTimeout(calcRun, 3
 function openCalc(on) {
   calcOpen = on; calcErr = ''; if (on) { calcOut = null; calcRan = ''; }
   const p = cur(), fr = calcFor();
-  if (on && p && !fr.company && !fr.name && !fr.logo) {   // opened from a plan: start from that plan's company
+  if (on && p && fr.plan !== p.id) {   // opened from a plan: who it's for starts from that plan, kept while it's the same plan
     const m = p.meta, px = p.meta.template === 'prospect' ? (p.data.pxWho || {}) : {};
-    calcForSave({ company: m.account || '', name: String(px.contact || m.contact || '').split(/[,(]/)[0].trim(), title: String(px.role || '').length < 60 ? String(px.role || '') : '', by: '', logo: m.logo || '', logoRatio: m.logoRatio || 0 });
+    calcForSave({ plan: p.id, company: m.account || '', hs: m.hubspot && m.hubspot.id ? m.hubspot : undefined, name: String(px.contact || m.contact || '').split(/[,(]/)[0].replace(/\s+and\s+.*$/i, '').trim(), title: String(px.role || '').length < 60 ? String(px.role || '') : '', by: fr.by, byEmail: fr.byEmail, logo: m.logo || '', logoRatio: m.logoRatio || 0 });
   } document.getElementById('calcBtn').classList.toggle('on', on);
   document.getElementById('work').innerHTML = ''; renderAll(); window.scrollTo(0, 0);
 }
@@ -3989,32 +4013,40 @@ function priceBoxHtml(p) {
   const q = p.meta.quote || {}, i = priceIns(p), r = q.out, live = authHere(), px = p.meta.template === 'prospect';
   const from = priceFrom(p), qText = src => { const s = sectionByKey(src.sec, p), f = s && s.fields.find(x => x.key === src.field), n = navOrder(p).indexOf(pxHost(p, src.sec)); return (f ? f.label : '') + (n >= 0 && pxHost(p, src.sec) !== currentSec ? ' (step ' + (n + 1) + ')' : ' (above)'); };
   const ins = PRICE_IN.map(([k, l]) => `<label class="price-in"><span>${from[k] ? `<a href="#" class="price-src" data-action="price-src" data-k="${k}" title="${esc('Goes to: ' + qText(from[k]))}">${esc(l)}</a>` : esc(l)}</span><input type="number" min="0" step="${k === 'disc' ? '0.5' : '1'}" data-price="${k}" value="${esc(i[k] == null ? '' : i[k])}" placeholder="0"></label>`).join('');
-  const act = !live ? `<p class="price-note">Pricing runs on the live page when you're signed in. <a href="${PRICE_SHEET_URL}" target="_blank" rel="noopener">Open the calculator</a></p>`
-    : !auth ? `<p class="price-note"><button class="btn small primary" data-cmd="signin">Sign in with Google</button> to price it from the shared calculator.</p>`
-    : `<div class="price-act"><button class="btn primary" data-action="price-run" ${priceUi.busy ? 'disabled' : ''}>${priceUi.busy ? 'Working it out...' : 'Price it'}</button><a class="qs-more" href="${PRICE_SHEET_URL}" target="_blank" rel="noopener">Open the calculator</a></div>`;
+  const act = !live ? `<p class="price-note">Pricing runs on the live page. <a href="${PRICE_SHEET_URL}" target="_blank" rel="noopener">Open the sheet</a></p>`
+    : !calcCan() ? `<p class="price-note"><button class="btn small primary" data-cmd="signin">Sign in with Google</button> to price it from the shared calculator. Sign in once and it keeps working after you sign out.</p>`
+    : `<div class="price-act"><button class="btn" data-action="calc-open">Open the calculator</button><span class="price-note" style="margin:0">${priceUi.busy ? 'Working it out...' : 'Works it out as you type. The Calculator page shows the same numbers, with the tiers and the PDF.'}</span></div>`;
   const stale = r && JSON.stringify(q.in || {}) !== JSON.stringify(q.ran || {});
+  if (priceUi.plan !== p.id) priceUi = { busy: false, err: '', plan: p.id };   // what happened belongs to one plan
+  const justFailed = priceUi.err && Date.now() - (priceUi.at || 0) < 5000;
+  if (live && calcCan() && (!r || stale) && !priceUi.busy && !justFailed && Number(i.users) >= 1) priceSoon(p);   // not worked out yet for these numbers: do it now
   const res = r ? `<div class="price-out${stale ? ' stale' : ''}">
       ${r.total == null ? `<p class="price-none">${esc(r.tier || 'No price for these numbers')}. The calculator has no tier for ${esc((q.ran || {}).users || '')} users.</p>` : `
       <div class="price-head"><div><span>Tier</span><b>${esc(r.tier)}</b></div><div><span>Per user, per month</span><b>${esc(money(r.perUser))}</b></div><div><span>Total a year</span><b>${esc(money(r.total))}</b></div><div><span>Total a month</span><b>${esc(money(r.monthly))}</b></div></div>
       <div class="price-rows"><span>Base a year: ${esc(money(r.base))}</span><span>Implementation: ${esc(money(r.setup))}</span>${r.hours ? `<span>Service hours: ${esc(r.hours)}</span>` : ''}${(r.limits || []).filter(x => x.annual != null && !PRICE_UNOFFICIAL.test(x.label || '')).map(x => `<span>${esc(x.label)}: ${esc(money(x.annual))} a year</span>`).join('')}</div>`}
-      <p class="price-src">From the shared calculator, read ${esc(fmtDate((r.read || '').slice(0, 10)))}. An estimate: discount approvals still apply.${stale ? ' <b>The numbers above changed: press Price it again.</b>' : ''}</p>
+      <p class="price-src">${r.local ? `From the shared calculator's numbers saved in this browser on ${esc(fmtDate((r.read || '').slice(0, 10)))}.` : `From the shared calculator, read ${esc(fmtDate((r.read || '').slice(0, 10)))}.`} An estimate: discount approvals still apply.${stale ? ' <b>Working out the new numbers...</b>' : ''}</p>
       ${!px && r.total != null && !stale ? `<button class="btn small" data-action="price-put">Put in Account economics</button>` : ''}</div>` : '';
   return `<div class="field price-box"><div class="field-label">Price this deal <span class="price-tag">FactorLab only</span></div>
     <div class="help">Runs the shared pricing calculator's own formulas. Nothing is changed in the sheet, and nothing here reaches their plan.</div>
-    <div class="price-ins">${ins}</div>${act}${priceUi.err ? `<div class="fill-err">${esc(priceUi.err)}</div>` : ''}${res}</div>`;
+    <div class="price-ins">${ins}</div>${act}<div id="priceRes">${priceUi.err ? `<div class="fill-err">${esc(priceUi.err)}</div>` : ''}${res}</div></div>`;
 }
-async function priceRun(p) {
+var priceSeq = 0, priceTimer = 0;
+async function priceRun(p) {   // the plan's box, worked out a moment after typing stops: the same sums as the Calculator page
   const i = priceIns(p), n = k => { const v = String(i[k] == null ? '' : i[k]).trim(); return v === '' ? 0 : Number(v); };
-  if (!(n('users') >= 1)) { priceUi.err = 'Type how many users first.'; renderWork(); return; }
-  priceUi = { busy: true, err: '' }; renderWork();
+  const paint = () => { const el = document.getElementById('priceRes'), box = el && el.closest('.price-box'); if (box && cur() === p) box.outerHTML = priceBoxHtml(p); };
+  if (!calcCan()) return;
+  if (!(n('users') >= 1)) { priceUi = { busy: false, err: 'Type how many users first.', plan: p.id, at: Date.now() }; paint(); return; }
+  const seq = ++priceSeq; priceUi = { busy: true, err: '', plan: p.id };
   try {
-    const ran = { users: n('users'), bi: n('bi'), impl: n('impl'), svc: n('svc'), disc: n('disc') };
-    const out = await hsCall('price', ran);
-    p.meta.quote = { in: Object.assign({}, i), ran: Object.assign({}, i), out, at: new Date().toISOString() };
-    priceUi = { busy: false, err: '' }; saveSoon();
-  } catch (e) { priceUi = { busy: false, err: String(e.message || e).replace(/Couldn't reach HubSpot\. Type it in by hand\./, "Couldn't reach the pricing helper. Open the calculator instead.").replace(/HubSpot didn't answer\. Type it in by hand\./, "The pricing helper didn't answer. Open the calculator instead.") }; }
-  if (cur() === p) renderWork();
+    const out = await priceGet({ users: n('users'), bi: n('bi'), impl: n('impl'), svc: n('svc'), disc: n('disc') });
+    if (seq !== priceSeq) return;
+    priceKeep(p, i, out); priceUi = { busy: false, err: '', plan: p.id };
+  } catch (e) { if (seq !== priceSeq) return; priceUi = { busy: false, err: priceMsg(e), plan: p.id, at: Date.now() }; }
+  const a = document.activeElement, k = a && a.dataset && a.dataset.price, pos = k ? a.selectionStart : null;
+  paint();
+  if (k) { const b = document.querySelector(`[data-price="${k}"]`); if (b) { b.focus(); try { b.setSelectionRange(pos, pos); } catch (e) {} } }   // keep typing where you were
 }
+function priceSoon(p) { clearTimeout(priceTimer); priceTimer = setTimeout(() => priceRun(p), 400); }
 function pricePut(p) {   // the annual total into Account economics, said plainly; FactorLab only
   const r = (p.meta.quote || {}).out; if (!r || r.total == null) return;
   const e = p.data.economics || (p.data.economics = {}), ran = p.meta.quote.ran || {};
@@ -5205,7 +5237,7 @@ function handleInput(e) {
   if (t.dataset && t.dataset.calcfor) { const fr = calcFor(); fr[t.dataset.calcfor] = t.value; calcForSave(fr); if (t.dataset.calcfor === 'company') logoSearchSync(t, document.getElementById('c-logoSearch')); const b = t.closest('.price-in'); if (b && t.value.trim()) b.classList.remove('need'); calcPdfSync(); return; }
   if (!p) return;
   if (t.dataset.fillDoc != null && t.dataset.k) { const st = fillState(p), d = st.docs[+t.dataset.fillDoc]; if (d) { d[t.dataset.k] = t.value; if (t.dataset.k === 'kind' && e.type === 'change') renderWork(); const b = document.querySelector('#work [data-action=fill-copy]'); if (b) b.disabled = !((st.paste || '').trim() || st.docs.some(x => (x.text || '').trim())); } return; }
-  if (t.dataset.price) { const q = p.meta.quote = Object.assign({}, p.meta.quote || {}); q.in = Object.assign(priceIns(p), { [t.dataset.price]: t.value }); saveSoon(); const o = document.querySelector('#work .price-out'); if (o && JSON.stringify(q.in) !== JSON.stringify(q.ran || {})) { o.classList.add('stale'); const b = o.querySelector('[data-action=price-put]'); if (b) b.remove(); } return; }
+  if (t.dataset.price) { const q = p.meta.quote = Object.assign({}, p.meta.quote || {}); q.in = Object.assign(priceIns(p), { [t.dataset.price]: t.value }); saveSoon(); const o = document.querySelector('#work .price-out'); if (o && JSON.stringify(q.in) !== JSON.stringify(q.ran || {})) { o.classList.add('stale'); const b = o.querySelector('[data-action=price-put]'); if (b) b.remove(); } if (e.type === 'input') priceSoon(p); return; }
   if (t.dataset.fill) { fillState(p)[t.dataset.fill] = t.value; if (t.dataset.fill === 'paste') { const b = document.querySelector('#work [data-action=fill-copy]'); if (b) b.disabled = !(t.value.trim() || fill.docs.length); } return; }
   if (t.dataset.fillItem != null) { if (e.type === 'change') { fill.items[+t.dataset.fillItem].on = t.checked; renderWork(); } return; }
   if (t.dataset.agree) {
@@ -5385,8 +5417,12 @@ function handleClick(e) {
   if (act === 'wtab') { welcomeTab = a.dataset.v === 'old' ? 'old' : 'new'; renderWork(); return; }
   if (act === 'wopen') { const id = a.dataset.id; if (!plans[id]) return; fadeSwap(() => { welcomeTab = 'new'; currentId = id; currentSec = resumeStep(plans[id]); saveNow(); renderAll(); }); return; }
   if (act === 'calc-close') { openCalc(false); return; }
+  if (act === 'calc-open') { openCalc(true); return; }
   if (act === 'calc-pdf') { calcPrint(); return; }
-  if (act === 'calc-reset') { const d = calcOut && calcOut.sheet && calcOut.sheet.defaults; calcSave(d || { users: 20, bi: 0, impl: 0, svc: 0, disc: 0 }); calcForSave({}); logoMsg.calc = ''; document.getElementById('work').innerHTML = ''; renderWork(); calcSoon(); return; }
+  if (act === 'calc-reset') { const d = Object.assign({ users: 20, bi: 0, impl: 0, svc: 0, disc: 0 }, calcOut && calcOut.sheet && calcOut.sheet.defaults), p = calcPlan();
+    if (p) { p.meta.quote = Object.assign({}, p.meta.quote, { in: {} }); const i = priceIns(p); calcSave(Object.assign(d, i.users != null ? { users: i.users } : {}, i.bi != null ? { bi: i.bi } : {})); }
+    else calcSave(d);
+    calcForSave(p ? { plan: '' } : {}); if (p) openCalc(true); logoMsg.calc = ''; document.getElementById('work').innerHTML = ''; renderWork(); calcSoon(); return; }
   if (act === 'price-src') { e.preventDefault(); if (cur()) priceJump(cur(), a.dataset.k); return; }
   if (act === 'price-run') { if (cur()) priceRun(cur()); return; }
   if (act === 'price-put') { if (cur()) pricePut(cur()); return; }
@@ -5864,7 +5900,7 @@ var welcomeHs = null;   // the company picked on the welcome screen, before the 
 function hsBarHtml() {
   if (!authHere()) return '';
   if (!auth) return `<div class="hs-signin"><button class="btn primary" data-cmd="signin">Sign in with Google</button><span>Fills in the account from HubSpot as you type. Optional.</span></div>`;
-  return `<p class="hs-signed">Signed in as ${esc(auth.email)}. Company names and contacts come from HubSpot as you type.<button class="qs-more" data-cmd="signin">Sign out</button></p>`;
+  return `<p class="hs-signed">Signed in as ${esc(auth.email)}. Company names and people come from HubSpot as you type.<button class="qs-more" data-cmd="signin">Sign out</button></p>`;
 }
 function hsLinkHtml(h) {
   if (!auth || !authHere()) return '';
@@ -5917,38 +5953,89 @@ function hsPickContact(p, c) {
   saveSoon(); sideSoon();
 }
 /* The list under a box: one at a time, fixed under the box, keyboard and mouse. */
-const ta = { el: null, input: null, kind: '', items: [], i: -1, seq: 0, timer: 0 };
+const ta = { el: null, input: null, kind: '', spec: null, items: [], i: -1, seq: 0, timer: 0, quiet: false };
 function taBox() { if (!ta.el) { ta.el = document.createElement('div'); ta.el.className = 'ta-list'; ta.el.setAttribute('role', 'listbox'); ta.el.hidden = true; document.body.appendChild(ta.el); ta.el.addEventListener('mousedown', taMouse); } return ta.el; }
 function taClose() { if (ta.el) ta.el.hidden = true; ta.items = []; ta.i = -1; ta.input = null; }
-function taKind(t) {
-  if (!t || !auth || !authHere()) return '';
-  if (t.id === 'w-account' || (t.dataset && t.dataset.meta === 'account')) return 'company';
-  if (t.dataset && t.dataset.meta === 'contact') { const p = cur(); return p && p.meta.hubspot && p.meta.hubspot.id ? 'contact' : ''; }
-  return '';
+/* Every box that names a person lists them from HubSpot as you type (Trey, Nov 30, 2026: "all known fields
+   from HS are fillable that way"). them: the linked company's contacts. us: FactorLab's people (HubSpot owners).
+   both: either, for boxes that can be someone on either side. title: also put their job title in it ("Sam
+   Lee, Safety Director"). role: the box next to it that takes their job title, while it's empty. many: the box
+   holds several people ("Sam and Pat"), so a pick adds to what's there. Keys are section.field or
+   section.field.column, and meta.<field> for Account basics. A list's add box picks straight into the list. */
+const HS_PEOPLE = {
+  'meta.contact': { k: 'them' }, 'meta.csm': { k: 'us', many: true }, 'meta.backup': { k: 'us' },
+  'pxWho.contact': { k: 'them', many: true, role: 'role' }, 'pxWho.others': { k: 'them', many: true },
+  'pxTop.momentWho': { k: 'them', title: true }, 'pxNext.who': { k: 'us', many: true }, 'pxNext.them': { k: 'them', many: true },
+  'targets.seen.who': { k: 'them' }, 'fcMeasures.seen.who': { k: 'them' },
+  'owners.rows.customer': { k: 'them' }, 'owners.rows.factorlab': { k: 'us' },
+  'rolloutProjects.rows.ops': { k: 'them' }, 'rolloutProjects.rows.safety': { k: 'them' }, 'rolloutProjects.approver': { k: 'them', title: true },
+  'rolloutSetup.rows.customer': { k: 'them' }, 'rolloutSetup.rows.factorlab': { k: 'us' },
+  'rolloutTraining.rows.trainer': { k: 'both' }, 'comms.rows.from': { k: 'both' },
+  'align.who': { k: 'them', title: true }, 'economics.signer': { k: 'them', title: true },
+  'handoff.people': { k: 'both', title: true }, 'setup.contact': { k: 'them', title: true },
+  'advocacy.fans': { k: 'them', title: true },
+  'fcIncidents.owner': { k: 'both', many: true }, 'fcGovern.committee': { k: 'them', title: true },
+  'fcGovern.impl': { k: 'them', title: true }, 'fcGovern.sponsor': { k: 'them', title: true },
+  'fcGovern.workstreams.customer': { k: 'them' }, 'fcGovern.workstreams.factorlab': { k: 'us' },
+  'fcYearEnd.readers': { k: 'them', title: true }, 'fcPunch.rows.owner': { k: 'both' },
+};
+/* The Calculator's own boxes: Company links to a HubSpot company of its own (calcFor().hs), Their name lists
+   that company's contacts and fills Their title, Your name lists FactorLab's people and fills Your email. */
+const HS_CALC = { company: { k: 'company' }, name: { k: 'them', role: 'title' }, by: { k: 'us' } };
+function taSpec(t) {
+  if (!t || !t.dataset || !auth || !authHere() || t.type === 'checkbox' || t.tagName === 'SELECT') return null;
+  if (t.id === 'w-account' || t.dataset.meta === 'account') return { k: 'company' };
+  if (t.dataset.calcfor) return HS_CALC[t.dataset.calcfor] ? Object.assign({ calc: true }, HS_CALC[t.dataset.calcfor]) : null;
+  if (t.dataset.meta) return HS_PEOPLE['meta.' + t.dataset.meta] || null;
+  if (!t.dataset.sec || !t.dataset.field || t.dataset.otherText) return null;
+  return HS_PEOPLE[t.dataset.sec + '.' + t.dataset.field + (t.dataset.col ? '.' + t.dataset.col : '')] || null;
 }
+function taKind(t) { const sp = taSpec(t); return sp ? (sp.k === 'company' ? 'company' : 'person') : ''; }
+function taCompanyId(sp) { if (sp.calc) { const h = calcFor().hs; return h && h.id; } const p = cur(); return p && p.meta.hubspot && p.meta.hubspot.id; }
+const TA_SPLIT = /(.*(?:,|;|&|\band\b)\s*)([^,;&]*)$/i;   // a box with several people: only the last one is being typed
+function taQuery(t, sp) { const v = t.value; if (!sp.many) return { pre: '', q: v.trim() }; const m = v.match(TA_SPLIT); return m ? { pre: m[1], q: m[2].trim() } : { pre: '', q: v.trim() }; }
+var hsOwners = null;   // FactorLab's people, read once per visit
+function hsOwnerList() { if (!hsOwners) hsOwners = hsCall('listOwners').then(r => r.results || []).catch(e => { hsOwners = null; return []; }); return hsOwners; }
+const taName = x => x.type === 'owner' ? x.name || x.email : [x.firstname, x.lastname].filter(Boolean).join(' ') || x.email || '';
 function taAsk(t, soon) {
-  const kind = taKind(t); if (!kind) return;
+  if (ta.quiet) return;
+  const sp = taSpec(t); if (!sp) return;
   clearTimeout(ta.timer);
-  const q = t.value.trim();
-  if (kind === 'company' && q.length < 2) { taClose(); return; }
+  const { q } = sp.k === 'company' ? { q: t.value.trim() } : taQuery(t, sp);
+  if (sp.k === 'company' && q.length < 2) { taClose(); return; }
   ta.timer = setTimeout(async () => {   // wait a moment after typing stops, so HubSpot isn't flooded
     const seq = ++ta.seq;
-    let r;
-    try { r = kind === 'company' ? await hsCall('searchCompanies', { q }) : await hsCall('searchContacts', { companyId: cur().meta.hubspot.id, q }); }
-    catch (e) { if (seq === ta.seq) taClose(); return; }   // can't reach it: just type by hand
+    let items = [];
+    try {
+      if (sp.k === 'company') items = ((await hsCall('searchCompanies', { q })).results || []).map(x => Object.assign({ type: 'company' }, x));
+      else {
+        const cid = taCompanyId(sp), want = sp.k === 'both' ? ['them', 'us'] : [sp.k], ql = q.toLowerCase();
+        const [them, us] = await Promise.all([
+          want.includes('them') && cid ? hsCall('searchContacts', { companyId: cid, q }).then(r => r.results || []).catch(() => []) : [],
+          want.includes('us') ? hsOwnerList() : []]);
+        items = them.map(x => Object.assign({ type: 'contact' }, x))
+          .concat(us.filter(o => !ql || (o.name + ' ' + o.email).toLowerCase().includes(ql)).slice(0, 8).map(x => Object.assign({ type: 'owner' }, x)));
+        if (!items.length && want.includes('them') && !cid && sp.k === 'them') items = [{ type: 'hint', text: sp.calc ? 'Pick the company from the list first to see their contacts.' : 'Link the company first: pick it from the list as you type its name. Then their contacts show here.' }];
+      }
+    } catch (e) { if (seq === ta.seq) taClose(); return; }   // can't reach it: just type by hand
     if (seq !== ta.seq || document.activeElement !== t) return;
-    ta.input = t; ta.kind = kind; ta.items = r.results || []; ta.i = -1; taDraw();
+    ta.input = t; ta.kind = sp.k === 'company' ? 'company' : 'person'; ta.spec = sp; ta.items = items; ta.i = -1; taDraw();
   }, soon ? 0 : 350);
 }
 function taDraw() {
   const el = taBox(), t = ta.input;
   if (!t || !ta.items.length) { el.hidden = true; return; }
   const r = t.getBoundingClientRect();
-  Object.assign(el.style, { left: r.left + 'px', top: (r.bottom + 4) + 'px', width: r.width + 'px' });
-  el.innerHTML = ta.items.map((x, i) => ta.kind === 'company'
-    ? `<button type="button" class="ta-item ${i === ta.i ? 'on' : ''}" data-i="${i}" role="option">${esc(x.name || '(no name)')}<small>${esc([x.domain, [x.city, x.state].filter(Boolean).join(', ')].filter(Boolean).join(' · '))}</small></button>`
+  Object.assign(el.style, { left: r.left + 'px', top: (r.bottom + 4) + 'px', width: Math.max(r.width, 240) + 'px', maxHeight: '' });
+  const mixed = ta.items.some(x => x.type === 'owner') && ta.items.some(x => x.type === 'contact');
+  el.innerHTML = ta.items.map((x, i) => x.type === 'hint' ? `<div class="ta-hint">${esc(x.text)}</div>`
+    : x.type === 'company' ? `<button type="button" class="ta-item ${i === ta.i ? 'on' : ''}" data-i="${i}" role="option">${esc(x.name || '(no name)')}<small>${esc([x.domain, [x.city, x.state].filter(Boolean).join(', ')].filter(Boolean).join(' · '))}</small></button>`
+    : x.type === 'owner' ? `<button type="button" class="ta-item ${i === ta.i ? 'on' : ''}" data-i="${i}" role="option">${esc(x.name || x.email || '(no name)')}<small>${esc([mixed ? 'FactorLab' : '', x.email].filter(Boolean).join(' · '))}</small></button>`
     : `<button type="button" class="ta-item ${i === ta.i ? 'on' : ''}" data-i="${i}" role="option">${esc([x.firstname, x.lastname].filter(Boolean).join(' ') || x.email || '(no name)')}<small>${esc([x.jobtitle, x.email].filter(Boolean).join(' · '))}</small></button>`).join('') + '<div class="ta-foot">From HubSpot</div>';
   el.hidden = false;
+  const below = innerHeight - r.bottom - 12, above = r.top - 12;   // near the bottom of the window, the list opens above the box
+  if (el.offsetHeight > below && above > below) Object.assign(el.style, { maxHeight: Math.min(300, above) + 'px', top: Math.max(8, r.top - 4 - Math.min(el.offsetHeight, 300, above)) + 'px' });
+  else el.style.maxHeight = Math.max(120, Math.min(300, below)) + 'px';
 }
 function taPick(i) {
   const x = ta.items[i], t = ta.input, kind = ta.kind; if (!x || !t) return;
@@ -5956,6 +6043,11 @@ function taPick(i) {
   if (kind === 'company') {
     const h = { id: String(x.id), name: x.name || '', domain: x.domain || '', city: x.city || '', state: x.state || '' };
     t.value = h.name;
+    if (t.dataset.calcfor) {   // the Calculator: its own link, kept with who it's for
+      const fr = calcFor(); fr.company = h.name; fr.hs = h; calcForSave(fr);
+      t.closest('.price-in') && t.closest('.price-in').classList.remove('need');
+      logoSearchSync(t, document.getElementById('c-logoSearch')); calcPdfSync(); return;
+    }
     if (t.id === 'w-account') { welcomeHs = h; logoSearchSync(); hsLinkRefresh(); return; }
     const p = cur(); if (!p) return;
     p.meta.account = h.name; p.meta.hubspot = h;
@@ -5965,17 +6057,35 @@ function taPick(i) {
     hsFillCompany(p);
     return;
   }
-  const p = cur(); if (!p) return;
-  hsPickContact(p, x); t.value = p.meta.contact;
+  if (x.type === 'hint') return;
+  const sp = ta.spec || {};
+  if (kind === 'company' && sp.calc) return;   // handled above
+  const p = cur();
+  if (t.dataset.meta === 'contact' && p && x.type === 'contact') { hsPickContact(p, x); t.value = p.meta.contact; return; }
+  const name = taName(x), title = x.type === 'contact' ? x.jobtitle || '' : '', text = sp.title && title ? name + ', ' + title : name;
+  const put = (el, v) => { ta.quiet = true; el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); ta.quiet = false; };
+  if (t.dataset.add) { put(t, text); addFromInput(t); return; }   // a list's add box: straight into the list
+  put(t, (sp.many ? taQuery(t, sp).pre : '') + text);
+  if (sp.calc) {   // the Calculator: Their title from the contact, Your email from FactorLab's people
+    const fr = calcFor(), box = k => document.querySelector(`[data-calcfor="${k}"]`);
+    if (sp.role && title && !String(fr[sp.role] || '').trim() && box(sp.role)) put(box(sp.role), title);
+    if (t.dataset.calcfor === 'by' && x.email && box('byEmail')) put(box('byEmail'), x.email);
+    return;
+  }
+  if (sp.role && title && t.dataset.sec) {   // the box beside it takes their job title, while it's empty
+    const r = document.querySelector(`#work [data-sec="${t.dataset.sec}"][data-field="${sp.role}"]`);
+    if (r && !r.value.trim()) put(r, title);
+  }
 }
 function taMouse(e) { const b = e.target.closest('.ta-item'); if (!b) return; e.preventDefault(); taPick(+b.dataset.i); }
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'w-account' && welcomeHs && t.value.trim() !== welcomeHs.name) { welcomeHs = null; hsLinkRefresh(); }
   if (t.dataset && t.dataset.meta === 'account') { const p = cur(); if (p && p.meta.hubspot && t.value.trim() !== p.meta.hubspot.name) { p.meta.hubspot = null; saveSoon(); hsLinkRefresh(); } }
+  if (t.dataset && t.dataset.calcfor === 'company' && !ta.quiet) { const fr = calcFor(); if (fr.hs && t.value.trim() !== fr.hs.name) { delete fr.hs; calcForSave(fr); } }
   taAsk(t);
 });
-document.addEventListener('focusin', e => { if (taKind(e.target) === 'contact') taAsk(e.target, true); });
+document.addEventListener('focusin', e => { const k = taKind(e.target); if (k) e.target.setAttribute('autocomplete', 'off'); if (k === 'person') taAsk(e.target, true); });
 document.addEventListener('focusout', e => { if (e.target === ta.input) setTimeout(() => { if (document.activeElement !== ta.input) taClose(); }, 120); });
 document.addEventListener('keydown', e => {
   if (!ta.input || e.target !== ta.input || !ta.el || ta.el.hidden) return;

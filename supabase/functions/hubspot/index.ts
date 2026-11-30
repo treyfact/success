@@ -1,7 +1,7 @@
 // Success Plan Builder: the HubSpot helper (a Supabase Edge Function).
 //
-// READ-ONLY. It can do exactly five things with HubSpot, and nothing else:
-//   searchCompanies, getCompany, companyDeals, searchContacts, getOwner
+// READ-ONLY. It can do exactly six things with HubSpot, and nothing else:
+//   searchCompanies, getCompany, companyDeals, searchContacts, getOwner, listOwners
 // plus one setup-only read (listFields, to pick which money fields to show),
 // plus one Slack post (slack). It never creates, changes or deletes anything in HubSpot.
 // Plus one read of FactorLab's shared pricing calculator (price): see "Price this deal" below.
@@ -174,6 +174,16 @@ const ACTIONS: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     const id = digits(b.id); if (!id) throw new Error("bad id");
     const o = await hs(`/crm/v3/owners/${id}`);
     return { id: o.id, name: [o.firstName, o.lastName].filter(Boolean).join(" ") };
+  },
+  // 6. FactorLab's people (HubSpot owners: name and email only), for the CSM, Backup and other FactorLab name boxes.
+  async listOwners() {
+    const out: { id: string; name: string; email: string }[] = []; let after = "";
+    for (let i = 0; i < 5; i++) {
+      const r = await hs(`/crm/v3/owners?limit=100&archived=false${after ? "&after=" + encodeURIComponent(after) : ""}`);
+      for (const o of r.results || []) out.push({ id: String(o.id), name: [o.firstName, o.lastName].filter(Boolean).join(" "), email: String(o.email || "") });
+      after = r.paging?.next?.after || ""; if (!after) break;
+    }
+    return { results: out.filter(o => o.name || o.email) };
   },
   // Setup only (step 3): the names of company and deal fields, so Trey can pick the money ones.
   async listFields(b) {
