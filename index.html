@@ -470,6 +470,9 @@ body.slides .doc-page.on { display: flex; }
 .price-ins { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 10px 0; }
 .price-in span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .price-in input { width: 100%; }
+.price-src { color: var(--blue, #2f6fdb); text-decoration: underline dotted; text-underline-offset: 3px; }
+.field.flash { animation: fieldFlash 1.6s ease-out; border-radius: 8px; }
+@keyframes fieldFlash { 0%, 40% { box-shadow: 0 0 0 4px rgba(47,111,219,.35); background: rgba(47,111,219,.06); } 100% { box-shadow: 0 0 0 4px rgba(47,111,219,0); background: transparent; } }
 .price-act { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .price-note { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
 .price-out { margin-top: 12px; background: var(--soft); border-radius: 10px; padding: 12px 14px; }
@@ -3643,6 +3646,25 @@ const PRICE_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1V8XsM0tcuym6nZG
 const PRICE_IN = [['users', 'Users'], ['bi', 'BI users'], ['impl', 'Implementation hours'], ['svc', 'Service hours (annual)'], ['disc', 'Discount %']];
 var priceUi = { busy: false, err: '' };   // this window only
 const money = v => typeof v === 'number' ? '$' + v.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: Number.isInteger(Math.round(v * 100) / 100) ? 0 : 2 }) : String(v == null ? '' : v);
+/* Each box's name links to where the plan already asked about it (Trey, Nov 30: Users goes to "How many foremen
+   or crew leaders" on step 1). Boxes the plan never asks about stay plain. */
+function priceFrom(p) {
+  return p.meta.template === 'prospect'
+    ? { users: { sec: 'pxWho', field: 'leaders' } }
+    : { users: { sec: 'economics', field: 'crews' }, svc: { sec: 'economics', field: 'hours' } };
+}
+function priceJump(p, k) {
+  const src = priceFrom(p)[k]; if (!src) return;
+  const host = pxHost(p, src.sec);
+  if (host !== currentSec) go(host);
+  setTimeout(() => {
+    const el = document.querySelector(`#work [data-sec="${src.sec}"][data-field="${src.field}"]`); if (!el) return;
+    const d = el.closest('details'); if (d && !d.open) d.open = true;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const box = el.closest('.field') || el; box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
+    try { el.focus({ preventScroll: true }); } catch (e) {}
+  }, 60);
+}
 function priceIns(p) {
   const q = p.meta.quote || {}, i = Object.assign({}, q.in || {});
   if (i.users == null && p.meta.template === 'prospect') { const n = String(((p.data.pxWho || {}).leaders) || '').match(/\d[\d,]*/); if (n) i.users = n[0].replace(/,/g, ''); }   // their crew leaders, to start from
@@ -3650,7 +3672,8 @@ function priceIns(p) {
 }
 function priceBoxHtml(p) {
   const q = p.meta.quote || {}, i = priceIns(p), r = q.out, live = authHere(), px = p.meta.template === 'prospect';
-  const ins = PRICE_IN.map(([k, l]) => `<label class="price-in"><span>${esc(l)}</span><input type="number" min="0" step="${k === 'disc' ? '0.5' : '1'}" data-price="${k}" value="${esc(i[k] == null ? '' : i[k])}" placeholder="0"></label>`).join('');
+  const from = priceFrom(p), qText = src => { const s = sectionByKey(src.sec, p), f = s && s.fields.find(x => x.key === src.field), n = navOrder(p).indexOf(pxHost(p, src.sec)); return (f ? f.label : '') + (n >= 0 && pxHost(p, src.sec) !== currentSec ? ' (step ' + (n + 1) + ')' : ' (above)'); };
+  const ins = PRICE_IN.map(([k, l]) => `<label class="price-in"><span>${from[k] ? `<a href="#" class="price-src" data-action="price-src" data-k="${k}" title="${esc('Goes to: ' + qText(from[k]))}">${esc(l)}</a>` : esc(l)}</span><input type="number" min="0" step="${k === 'disc' ? '0.5' : '1'}" data-price="${k}" value="${esc(i[k] == null ? '' : i[k])}" placeholder="0"></label>`).join('');
   const act = !live ? `<p class="price-note">Pricing runs on the live page when you're signed in. <a href="${PRICE_SHEET_URL}" target="_blank" rel="noopener">Open the calculator</a></p>`
     : !auth ? `<p class="price-note"><button class="btn small primary" data-cmd="signin">Sign in with Google</button> to price it from the shared calculator.</p>`
     : `<div class="price-act"><button class="btn primary" data-action="price-run" ${priceUi.busy ? 'disabled' : ''}>${priceUi.busy ? 'Working it out...' : 'Price it'}</button><a class="qs-more" href="${PRICE_SHEET_URL}" target="_blank" rel="noopener">Open the calculator</a></div>`;
@@ -5042,6 +5065,7 @@ function handleClick(e) {
   if (act === 'present') { openPresent(); return; }
   if (act === 'wtab') { welcomeTab = a.dataset.v === 'old' ? 'old' : 'new'; renderWork(); return; }
   if (act === 'wopen') { const id = a.dataset.id; if (!plans[id]) return; fadeSwap(() => { welcomeTab = 'new'; currentId = id; currentSec = resumeStep(plans[id]); saveNow(); renderAll(); }); return; }
+  if (act === 'price-src') { e.preventDefault(); if (cur()) priceJump(cur(), a.dataset.k); return; }
   if (act === 'price-run') { if (cur()) priceRun(cur()); return; }
   if (act === 'price-put') { if (cur()) pricePut(cur()); return; }
   if (act === 'doc-undo') { if (!confirm('Put back the original words on every page?')) return; cur().meta.docEdits = {}; saveSoon(); renderShare(); openPresent(true); return; }
