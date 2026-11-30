@@ -238,6 +238,21 @@ label .start-tag { margin-left: 8px; vertical-align: 1px; }
 
 .welcome { max-width: 620px; margin: 30px auto; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 26px 28px; }
 .welcome h1 { margin: 0 0 6px; font-size: 24px; }
+.w-tabs { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; }
+.w-tabs h1 { margin: 0; }
+.welcome .w-tabs h1 { font-size: 26px; }
+@media (max-width: 560px) { .welcome .w-tabs h1 { font-size: 22px; } .w-sep { display: none; } .w-tabs { flex-direction: column; } }
+.w-tab { background: none; border: 0; padding: 0; font: inherit; text-transform: inherit; letter-spacing: inherit; color: var(--faint); cursor: pointer; text-align: left; }
+.w-tab.on { color: var(--ink); cursor: default; }
+.w-tab:not(.on):hover { color: var(--muted); }
+.w-sep { color: var(--line); font-size: 26px; }
+.w-plans { display: flex; flex-direction: column; gap: 8px; }
+.w-plan { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; cursor: pointer; color: var(--ink); font: inherit; }
+.w-plan:hover { border-color: var(--navy); }
+.w-plan b { font-size: 16px; }
+.w-plan span { grid-column: 1; font-size: 13px; color: var(--muted); }
+.w-plan em { grid-column: 2; grid-row: 1 / span 2; font-style: normal; font-size: 13px; font-weight: 600; color: var(--blue, #2f6fdb); }
+.w-none { color: var(--muted); font-size: 14px; }
 .welcome p { color: var(--muted); margin: 0 0 18px; }
 .welcome .actions { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
 .aud-q { font-weight: 600; color: var(--ink) !important; margin: 4px 0 10px !important; font-size: 15px; }
@@ -2805,7 +2820,10 @@ function loadAll() {
     currentId = localStorage.getItem(CURRENT_KEY);
   } catch (e) { plans = {}; storageOk = false; }
   Object.values(plans).forEach(migrate);
-  if (!plans[currentId]) currentId = Object.keys(plans)[0] || null;
+  /* Trey, Nov 30 2026: opening the tool lands on Start a success plan every time; saved plans wait under
+     Continue an old one. Only the round trip to Google's sign-in comes back to the plan you were on. */
+  let back = null; try { back = sessionStorage.getItem('spb.back'); sessionStorage.removeItem('spb.back'); } catch (e) {}
+  currentId = back && plans[back] ? back : null;
   if (currentId) currentSec = resumeStep(plans[currentId]);
 }
 /* Pick up where you left off (Keith, Nov 9 2026: "I don't want to start over when I talk to them next week").
@@ -2872,7 +2890,7 @@ function mergeDisk() {
     plans[id] = dk;
   });
   lastStored = raw;
-  if (!plans[currentId]) currentId = Object.keys(plans)[0] || null;
+  if (currentId && !plans[currentId]) currentId = null;   // deleted in another window: back to the start screen
   return true;
 }
 function saveNow() {
@@ -3082,7 +3100,7 @@ function phaseDate(p, ph) {
 function renderPicker() {
   const sel = document.getElementById('planPicker');
   const ids = Object.keys(plans).sort((a, b) => (plans[a].meta.account || '').localeCompare(plans[b].meta.account || ''));
-  sel.innerHTML = `<optgroup label="Plans saved in this browser">` + ids.map(id => `<option value="${id}" ${id === currentId ? 'selected' : ''}>${esc(plans[id].meta.account || 'Untitled plan')}</option>`).join('') + `</optgroup>`
+  sel.innerHTML = (currentId ? '' : `<option value="" selected>Open a saved plan...</option>`) + `<optgroup label="Plans saved in this browser">` + ids.map(id => `<option value="${id}" ${id === currentId ? 'selected' : ''}>${esc(plans[id].meta.account || 'Untitled plan')}</option>`).join('') + `</optgroup>`
     + `<option value="__new">+ New plan</option>`;
   if (!ids.length) sel.innerHTML = `<option value="">No plans in this browser yet</option><option value="__new">+ New plan</option>`;   // Katie, Nov 25: where are my plans?
 }
@@ -3193,9 +3211,23 @@ function mobileJumpHtml(p) {
 var welcomeAud = '';   // 'prospect' | 'customer' | '' until picked (this window only)
 var welcomeCall = 'now';   // 'now' | 'done': a call that already happened opens Fill from a call right after the plan is created
 const WCALL_HELP = { now: "You'll go through the steps one at a time.", done: "After Create plan you'll go straight to Fill from a call, where the transcript fills in the answers." };
+var welcomeTab = 'new';   // 'new' or 'old' (Continue an old one), this window only
 function welcomeHtml() {
+  const ids = Object.keys(plans), old = welcomeTab === 'old';
+  const tabs = `<div class="w-tabs" role="tablist"><h1><button class="w-tab ${old ? '' : 'on'}" role="tab" aria-selected="${!old}" data-action="wtab" data-v="new">Start a new success plan</button></h1><span class="w-sep" aria-hidden="true">|</span><h1><button class="w-tab ${old ? 'on' : ''}" role="tab" aria-selected="${old}" data-action="wtab" data-v="old">Continue an old one</button></h1></div>`;
+  const foot = `<p class="w-import">Have a plan file from a teammate (it ends in .json)? <button class="qs-more" data-cmd="import">Import it</button></p>
+    <p class="w-import w-saved">Plans save in this browser as you type, even if you close it. To keep a copy or hand it to a teammate, save the plan file from the last step.</p>`;
+  if (old) {
+    const rows = ids.map(id => plans[id]).sort((a, b) => String(b.meta.updated || b.meta.created || '').localeCompare(String(a.meta.updated || a.meta.created || ''))).map(p => {
+      const order = navOrder(p), done = order.filter(k => stepDone(p, k)).length, kind = p.meta.template === 'prospect' ? 'Prospect' : planLabel(p);
+      return `<button class="w-plan" data-action="wopen" data-id="${esc(p.id)}"><b>${esc(p.meta.account || 'Untitled plan')}</b><span>${esc(kind)} · ${done} of ${order.length} steps started${p.meta.updated ? ' · Updated ' + esc(fmtDate(p.meta.updated.slice(0, 10))) : ''}</span><em>Open</em></button>`;
+    }).join('');
+    return `<div class="welcome">${tabs}<div id="hsBar-welcome">${hsBarHtml()}</div>
+      ${ids.length ? `<p class="aud-q">Plans saved in this browser</p><div class="w-plans">${rows}</div>` : `<p class="w-none">No plans in this browser yet. Plans you start here are saved in this browser, so they show up here next time.</p>`}
+      ${foot}</div>`;
+  }
   return `<div class="welcome">
-    <h1>Start a success plan</h1>
+    ${tabs}
     <div id="hsBar-welcome">${hsBarHtml()}</div>
     <p class="aud-q">Who are you talking to?</p>
     <div class="aud-pick">
@@ -3210,8 +3242,7 @@ function welcomeHtml() {
       <details class="more-details" ${welcomeLogo ? 'open' : ''}><summary>Their logo <span>optional</span></summary>${logoFieldHtml(welcomeLogo, 'welcome')}</details>
       <div class="actions"><button class="btn primary" data-action="create">Create plan</button></div>
     </div>
-    <p class="w-import">Have a plan file from a teammate (it ends in .json)? <button class="qs-more" data-cmd="import">Import it</button></p>
-    <p class="w-import w-saved">Plans save in this browser as you type, even if you close it. To keep a copy or hand it to a teammate, save the plan file from the last step.</p>
+    ${foot}
   </div>`;
 }
 function welcomeAudApply() {
@@ -5009,6 +5040,8 @@ function handleClick(e) {
     return;
   }
   if (act === 'present') { openPresent(); return; }
+  if (act === 'wtab') { welcomeTab = a.dataset.v === 'old' ? 'old' : 'new'; renderWork(); return; }
+  if (act === 'wopen') { const id = a.dataset.id; if (!plans[id]) return; fadeSwap(() => { welcomeTab = 'new'; currentId = id; currentSec = resumeStep(plans[id]); saveNow(); renderAll(); }); return; }
   if (act === 'price-run') { if (cur()) priceRun(cur()); return; }
   if (act === 'price-put') { if (cur()) pricePut(cur()); return; }
   if (act === 'doc-undo') { if (!confirm('Put back the original words on every page?')) return; cur().meta.docEdits = {}; saveSoon(); renderShare(); openPresent(true); return; }
@@ -5094,7 +5127,7 @@ function runCmd(c) {
   const p = cur();
   if (c === 'team') { openTeamPanel(); return; }
   if (c === 'theme') { setTheme(!isDark()); return; }
-  if (c === 'new') { welcomeAud = ''; welcomeCall = 'now'; welcomeHs = null; welcomeLogo = null; logoMsg.welcome = ''; currentId = null; currentSec = 'basics'; pendingNew = null; builder = null; repick = false; renderAll(); return; }
+  if (c === 'new') { welcomeTab = 'new'; welcomeAud = ''; welcomeCall = 'now'; welcomeHs = null; welcomeLogo = null; logoMsg.welcome = ''; currentId = null; currentSec = 'basics'; pendingNew = null; builder = null; repick = false; renderAll(); return; }
   if (c === 'import') { document.getElementById('importFile').click(); return; }
   if (c === 'signin') { if (auth) signOut(); else signIn(); return; }
   if (!p) return;
@@ -5119,7 +5152,7 @@ function runCmd(c) {
   }
   if (c === 'delete') {
     if (!confirm('Delete the plan for ' + (p.meta.account || 'this account') + '? Export it first if you might want it back.')) return;
-    delete plans[p.id]; currentId = Object.keys(plans)[0] || null; currentSec = resumeStep(plans[currentId]); saveNow(); renderAll(); return;
+    delete plans[p.id]; currentId = null; currentSec = 'basics'; welcomeTab = Object.keys(plans).length ? 'old' : 'new'; saveNow(); renderAll(); return;
   }
 }
 
@@ -5440,7 +5473,7 @@ function authMenu() {
   b.textContent = auth ? 'Sign out of HubSpot (' + auth.email + ')' : 'Sign in with Google (HubSpot)';
 }
 function signIn() {
-  try { saveNow(); } catch (e) {}
+  try { saveNow(); sessionStorage.setItem('spb.back', currentId || ''); } catch (e) {}
   const back = location.origin === 'https://treyfact.github.io' ? LIVE_URL : location.origin + location.pathname;
   location.href = TEAM_URL + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(back) + '&hd=factorlab.com';
 }
