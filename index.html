@@ -3776,7 +3776,8 @@ function calcSave(i) { try { localStorage.setItem('spb.calc', JSON.stringify(i))
 function calcHtml() {
   const i = calcIns(), live = authHere(), fr = calcForGet();
   const gate = !live ? `<p class="price-note">The calculator runs on the live page when you're signed in. <a href="${PRICE_SHEET_URL}" target="_blank" rel="noopener">Open the sheet</a></p>`
-    : !auth ? `<p class="price-note"><button class="btn small primary" data-cmd="signin">Sign in with Google</button> to run the shared calculator.</p>` : '';
+    : !auth && bookOk() ? `<p class="price-note">Signed out: using the calculator's numbers saved in this browser on ${esc(fmtDate((bookOk().read || '').slice(0, 10)))}. <button class="btn small" data-cmd="signin">Sign in</button> to bring them up to date.</p>`
+    : !auth ? `<p class="price-note"><button class="btn small primary" data-cmd="signin">Sign in with Google</button> to run the shared calculator. Sign in once and it keeps working here after you sign out.</p>` : '';
   return `<div class="calc">
     <div class="calc-head"><div><div class="sec-branch">FactorLab only</div><h2 class="calc-h">Pricing calculator</h2>
       <p class="sec-intro">The shared pricing calculator, run live with its own formulas. Nothing you type here changes the sheet.</p></div>
@@ -3798,7 +3799,7 @@ const calcMoney = (v, label) => typeof v === 'number' && !/^(users|minimum|maxim
 function calcOutHtml() {
   const r = calcOut;
   if (calcErr) return `<div class="calc-card"><div class="fill-err" style="margin:0">${esc(calcErr)}</div></div>`;
-  if (!r) return `<div class="calc-card calc-wait">${authHere() && auth ? 'Working it out...' : 'Prices show here once you\'re signed in on the live page.'}</div>`;
+  if (!r) return `<div class="calc-card calc-wait">${calcCan() ? 'Working it out...' : 'Prices show here once you\'ve signed in on the live page. Sign in once and it keeps working here after you sign out.'}</div>`;
   const sh = r.sheet || {}, t = sh.table, col = t ? t.head.indexOf(r.tier) : -1, none = r.total == null;
   return `<section class="calc-card calc-main${calcBusy ? ' busy' : ''}">
       <div class="calc-big"><div><span>Tier</span><b>${esc(r.tier || '')}</b></div><div><span>Total a year</span><b>${none ? '-' : esc(money(r.total))}</b></div><div><span>Total a month</span><b>${none ? '-' : esc(money(r.monthly))}</b></div></div>
@@ -3817,17 +3818,80 @@ function calcOutHtml() {
     </section>
     ${t ? `<section class="calc-card calc-tiers"><h3>Tiers</h3><div class="calc-scroll"><table class="calc-tbl"><thead><tr><th></th>${t.head.map((h, j) => `<th class="${j === col ? 'on' : ''}">${esc(h)}</th>`).join('')}</tr></thead>
       <tbody>${t.rows.map(row => `<tr><th>${esc(row.label)}</th>${row.cells.map((c, j) => `<td class="${j === col ? 'on' : ''}">${esc(calcMoney(c, row.label))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>` : ''}
-    <div class="calc-src">${(sh.notes || []).map(x => `<p>${esc(x)}</p>`).join('')}<p>Read from the shared calculator ${esc(fmtDate((r.read || '').slice(0, 10)))}. An estimate: discount approvals still apply.</p></div>`;
+    <div class="calc-src">${(sh.notes || []).map(x => `<p>${esc(x)}</p>`).join('')}<p>${r.local ? `Worked out from the shared calculator's numbers saved in this browser on ${esc(fmtDate((r.read || '').slice(0, 10)))}${r.offline ? ", since the calculator couldn't be reached just now." : '. Sign in to bring them up to date.'}` : `Read from the shared calculator ${esc(fmtDate((r.read || '').slice(0, 10)))}.`} An estimate: discount approvals still apply.</p></div>`;
 }
-function calcPaint() { const o = document.getElementById('calcOut'); if (o) o.innerHTML = calcOutHtml(); calcPdfSync(); if (calcOpen && authHere() && auth && !calcOut && !calcBusy && !calcErr) calcRun(); }
+function calcPaint() { const o = document.getElementById('calcOut'); if (o) o.innerHTML = calcOutHtml(); calcPdfSync(); if (calcOpen && calcCan() && !calcOut && !calcBusy && !calcErr) calcRun(); }
+/* ---------- Signed out (Trey, Nov 30, 2026: "the calculator also runs when signed out") ----------
+   He picked "remember after one sign-in": each signed-in answer keeps a copy of the sheet's numbers (the tier
+   table, the hourly rate, the discount lines) in this browser only (spb.priceBook), never in this page's code.
+   Signed out, or when the helper can't be reached, the page works the same sums the sheet's formulas do from
+   that copy. The copy is only used once it has been checked: right after it's saved, the helper prices a test
+   deal at the bottom of every tier and the page's sums must match the sheet's own answers, and every later
+   signed-in answer is checked again. Any difference and signed out says "sign in" instead of guessing. */
+const PRICE_BOOK = 'spb.priceBook';
+function bookGet() { try { return JSON.parse(localStorage.getItem(PRICE_BOOK) || 'null'); } catch (e) { return null; } }
+function bookSet(b) { try { if (b) localStorage.setItem(PRICE_BOOK, JSON.stringify(b)); else localStorage.removeItem(PRICE_BOOK); } catch (e) {} }
+function bookOk() { const b = bookGet(); return b && b.ok && b.table ? b : null; }
+function calcCan() { return authHere() && !!(auth || bookOk()); }
+const bookNear = (a, b) => typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 0.005 : String(a == null ? '' : a) === String(b == null ? '' : b);
+function bookFrom(out) {
+  const sh = out.sheet || {};
+  return { read: out.read, table: sh.table, rate: sh.rate, days: sh.days, jsaLabel: sh.jsaLabel, authHead: sh.authHead, auth: (sh.auth || []).map(a => ({ label: a.label })), notes: sh.notes, defaults: sh.defaults };
+}
+const bookSig = b => JSON.stringify([b.table, b.rate, b.days, b.auth]);
+/* The sheet's own sums, from the copy: Tier, User/Month, Base, Implementation, Service hours, Total Annual and
+   Monthly, Monthly JSA/PTP, Cost of hours and each discount line, as the Calculator tab works them out. */
+function bookCalc(b, x) {
+  const t = b.table, row = re => (t.rows.find(r => re.test(r.label || '')) || { cells: [] }).cells;
+  const mins = row(/^minimum/i), maxs = row(/^maximum/i), pupm = row(/^user \(pupm\)/i), bip = row(/^bi user/i), imp = row(/^implementation/i);
+  const j = t.head.findIndex((h, k) => x.users >= mins[k] && x.users <= maxs[k]);
+  const tier = j < 0 ? 'No matching tier' : t.head[j], smart = tier === 'SmartPath', d = x.disc / 100;
+  const perUser = j < 0 ? 'No matching tier' : pupm[j], base = typeof perUser === 'number' ? x.users * perUser * 12 : null;
+  const setup = smart ? imp[j] : 'Included', hours = smart ? 0 : x.impl + x.svc, rate = b.rate;
+  const total = j < 0 || base == null ? null : smart ? base * (1 - d) + setup : base * (1 - d) + x.bi * bip[j] * 12 + hours * rate;
+  const cap = l => { if (/^base$/i.test(l)) return base; const m = String(l).match(/\((\d+(?:\.\d+)?)%\)\s*$/); return m && base != null ? base * (1 - m[1] / 100) : null; };
+  const auth = (b.auth || []).map(a => { const v = cap(a.label); return { label: a.label, annual: v, monthly: v == null ? null : v / 12 }; });
+  return { read: b.read, local: true, tier, perUser, base, total, monthly: total == null ? null : total / 12, setup, hours,
+    limits: auth.filter(a => /max \(\d+%\)$/i.test(a.label)).map(a => ({ label: a.label, annual: a.annual })),
+    sheet: { users: x.users, jsa: typeof b.days === 'number' ? x.users * b.days : null, jsaLabel: b.jsaLabel, days: b.days, rate, cost: (x.impl + x.svc) * rate,
+      authHead: b.authHead, auth, table: t, notes: b.notes, defaults: b.defaults } };
+}
+function bookSame(a, o) {
+  return ['tier', 'perUser', 'base', 'total', 'monthly', 'setup', 'hours'].every(k => bookNear(a[k], o[k])) && (!o.sheet || bookNear(a.sheet.jsa, o.sheet.jsa));
+}
+var bookChecking = false;
+async function bookKeep(out, x) {   // a signed-in answer: keep the sheet's numbers, checked
+  if (!out || !out.sheet || !out.sheet.table) return;
+  const nb = bookFrom(out), old = bookGet();
+  if (old && old.ok && bookSig(old) === bookSig(nb)) { old.read = out.read; old.ok = bookSame(bookCalc(old, x), out); bookSet(old); return; }
+  nb.ok = false; bookSet(nb);
+  if (!bookSame(bookCalc(nb, x), out) || bookChecking) return;
+  bookChecking = true;
+  try {   // a test deal at the bottom of every tier, with every box filled, against the sheet's own answer
+    const mins = (nb.table.rows.find(r => /^minimum/i.test(r.label || '')) || { cells: [] }).cells;
+    for (const m of mins) {
+      if (typeof m !== 'number') continue;
+      const p = { users: m, bi: 3, impl: 2, svc: 4, disc: 5 }, o = await hsCall('price', p);
+      if (!bookSame(bookCalc(nb, p), o)) return;
+    }
+    const cur = bookGet(); if (cur && bookSig(cur) === bookSig(nb)) { cur.ok = true; bookSet(cur); }
+  } catch (e) { /* not checked this time; signed out keeps asking for a sign-in until it is */ }
+  finally { bookChecking = false; }
+}
 async function calcRun() {
-  if (!authHere() || !auth) return;
+  if (!calcCan()) return;
   const i = calcIns(), n = k => { const v = String(i[k] == null ? '' : i[k]).trim(); return v === '' ? 0 : Number(v); };
   if (!(n('users') >= 1)) { calcErr = 'Type how many users.'; calcOut = null; calcPaint(); return; }
   const seq = ++calcSeq; calcBusy = true; calcErr = ''; document.querySelectorAll('#calcOut .calc-card').forEach(x => x.classList.add('busy'));
+  const x = { users: n('users'), bi: n('bi'), impl: n('impl'), svc: n('svc'), disc: n('disc') };
   try {
+    if ([x.users, x.bi, x.impl, x.svc, x.disc].some(v => !isFinite(v) || v < 0) || x.disc > 100) throw new Error('Check the numbers you typed.');
     const ask = JSON.stringify(i);
-    const out = await hsCall('price', { users: n('users'), bi: n('bi'), impl: n('impl'), svc: n('svc'), disc: n('disc'), full: true });
+    let out = null;
+    if (auth) {
+      try { out = await hsCall('price', Object.assign({ full: true }, x)); bookKeep(out, x); }
+      catch (e) { const b = bookOk(); if (!b || /price by hand|check the numbers/i.test(String(e.message || e))) throw e; out = bookCalc(b, x); out.offline = true; }
+    } else out = bookCalc(bookOk(), x);
     if (seq !== calcSeq) return;   // a newer change is already on its way
     calcOut = out; calcRan = ask;
   } catch (e) { if (seq !== calcSeq) return; calcErr = String(e.message || e).replace(/Couldn't reach HubSpot\. Type it in by hand\./, "Couldn't reach the pricing helper. Open the sheet instead.").replace(/HubSpot didn't answer\. Type it in by hand\./, "The pricing helper didn't answer. Open the sheet instead."); }
@@ -3840,7 +3904,7 @@ async function calcRun() {
    the sheet's total, and if they ever don't, only the total prints. */
 function calcPdfWhy() {
   const r = calcOut, f = calcForGet();
-  if (!authHere() || !auth) return 'Sign in on the live page to price it first.';
+  if (!calcCan()) return 'Sign in on the live page to price it first.';
   if (calcErr) return 'The calculator has no answer for these numbers yet.';
   if (!r || calcBusy || calcRan !== JSON.stringify(calcIns())) return 'Still working out the price.';
   if (r.total == null) return 'The calculator has no tier for that many users.';
