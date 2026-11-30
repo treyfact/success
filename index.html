@@ -518,6 +518,37 @@ body.calc-open .work { width: 100%; max-width: 1080px; margin: 0 auto; }
 .calc-scroll { overflow-x: auto; }
 .calc-src { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
 .calc-src p { margin: 0 0 3px; }
+.calc-left { display: flex; flex-direction: column; gap: 16px; }
+.calc-left .calc-ins { position: static; }
+.calc-for-help { margin: -4px 0 2px; font-size: 12.5px; color: var(--muted); }
+.calc-for .price-in i { font-style: normal; font-size: 11px; color: var(--amber); margin-left: 4px; }
+.calc-for .price-in.need input { border-color: var(--red, #b3412e); box-shadow: 0 0 0 2px rgba(179,65,46,.15); }
+.calc-for .field { margin: 4px 0 0; }
+.calc-left, .calc-for .field { min-width: 0; }
+.calc-for .logo-pick { grid-template-columns: minmax(0, 1fr); }
+.calc-for .logo-prev img { max-width: 130px; min-width: 0; }
+.calc-for .logo-pick input { width: 100%; min-width: 0; }
+.calc-for .field > label { font-size: 12px; color: var(--muted); font-weight: 400; }
+.calc-pdf.wait { opacity: .55; }
+.calc-print { display: none; }
+.cp-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 34px; margin-top: 10px; align-items: start; }
+.cp-lab { font-family: 'FL Condensed', 'Arial Narrow', sans-serif; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; font-size: 12.5px; color: #1d7d84; margin-bottom: 4px; }
+.cp-lines { width: 100%; border-collapse: collapse; }
+.cp-lines td { padding: 13px 0; border-bottom: 1px solid #e3e7ed; vertical-align: top; font-size: 16px; color: #1c2433; }
+.cp-lines td:last-child { text-align: right; white-space: nowrap; font-weight: 600; padding-left: 20px; }
+.cp-lines td b { font-weight: 600; display: block; }
+.cp-lines td span { display: block; margin-top: 3px; font-size: 13.5px; color: #5d6677; }
+.cp-lines tfoot td { border-bottom: 0; border-top: 2px solid #1f3a5f; padding-top: 14px; font-family: 'FL Condensed', 'Arial Narrow', sans-serif; font-size: 24px; color: #1f3a5f; }
+.cp-lines tfoot td b { font-weight: 600; }
+.cp-note { margin: 14px 0 0; font-size: 13px; color: #5d6677; }
+.cp-total { background: #1f3a5f; color: #fff; border-radius: 14px; padding: 22px 26px 18px; }
+.cp-big { font-family: 'FL Condensed', 'Arial Narrow', sans-serif; font-weight: 600; font-size: 62px; line-height: 1; margin: 6px 0 14px; }
+.cp-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.18); font-size: 15px; color: #dbe5f1; }
+.cp-row b { color: #fff; font-size: 17px; }
+@media print {
+  body.calc-printing .present { display: none !important; }
+  body.calc-printing .calc-print { display: block !important; }
+}
 @media (max-width: 900px) { .calc-grid, .calc-outs { grid-template-columns: minmax(0, 1fr); } .calc-ins { position: static; } }
 @media (max-width: 560px) { .calc-big { grid-template-columns: 1fr 1fr; } .calc-big b { font-size: 20px; } }
 .present { display: none; position: fixed; inset: 0; background: var(--surface); z-index: 50; overflow-y: auto; }
@@ -3716,21 +3747,33 @@ function priceJump(p, k) {
    again a moment after each change, the way the sheet recalculates as you type. Reset puts back the sheet's
    own starting numbers (its hidden Template tab). No prices live in this page's code; the numbers typed here
    are kept in this browser only (spb.calc). FactorLab only, signed in on the live page. */
-var calcOpen = false, calcOut = null, calcBusy = false, calcErr = '', calcTimer = null, calcSeq = 0;
+var calcOpen = false, calcOut = null, calcBusy = false, calcErr = '', calcTimer = null, calcSeq = 0, calcRan = '';
+/* Discount lines in the sheet that aren't official (Trey, Nov 30, 2026: Mavros): never shown in the app. */
+const PRICE_UNOFFICIAL = /mavros/i;
+/* Who the pricing PDF is for (Trey, Nov 30, 2026): company and their name are needed before it prints.
+   Kept in this browser only (spb.calcFor), with their logo, never in a plan. */
+const CALC_FOR = [['company', 'Company', 1], ['name', 'Their name', 1], ['title', 'Their title', 0], ['by', 'Prepared by', 0]];
+function calcFor() { try { return JSON.parse(localStorage.getItem('spb.calcFor') || 'null') || {}; } catch (e) { return {}; } }
+function calcForSave(f) { try { localStorage.setItem('spb.calcFor', JSON.stringify(f)); } catch (e) {} }
 const CALC_IN = [['users', 'Users', 1], ['bi', 'BI users', 1], ['impl', 'Implementation hours', 1], ['svc', 'Service hours (annual)', 1], ['disc', 'Applied discount %', 0.5]];
 function calcIns() { try { return JSON.parse(localStorage.getItem('spb.calc') || 'null') || { users: 20, bi: 0, impl: 0, svc: 0, disc: 0 }; } catch (e) { return { users: 20, bi: 0, impl: 0, svc: 0, disc: 0 }; } }
 function calcSave(i) { try { localStorage.setItem('spb.calc', JSON.stringify(i)); } catch (e) {} }
 function calcHtml() {
-  const i = calcIns(), live = authHere();
+  const i = calcIns(), live = authHere(), fr = calcFor();
   const gate = !live ? `<p class="price-note">The calculator runs on the live page when you're signed in. <a href="${PRICE_SHEET_URL}" target="_blank" rel="noopener">Open the sheet</a></p>`
     : !auth ? `<p class="price-note"><button class="btn small primary" data-cmd="signin">Sign in with Google</button> to run the shared calculator.</p>` : '';
   return `<div class="calc">
     <div class="calc-head"><div><div class="sec-branch">FactorLab only</div><h2 class="calc-h">Pricing calculator</h2>
       <p class="sec-intro">The shared pricing calculator, run live with its own formulas. Nothing you type here changes the sheet.</p></div>
-      <div class="calc-head-act"><button class="btn" data-action="calc-reset">Reset</button><a class="btn" href="${PRICE_SHEET_URL}" target="_blank" rel="noopener">Open the sheet</a><button class="btn ghost" data-action="calc-close">Back</button></div></div>
+      <div class="calc-head-act"><button class="btn primary calc-pdf" data-action="calc-pdf" id="calcPdf">Print PDF</button><button class="btn" data-action="calc-reset">Reset</button><a class="btn" href="${PRICE_SHEET_URL}" target="_blank" rel="noopener">Open the sheet</a><button class="btn ghost" data-action="calc-close">Back</button></div></div>
     ${gate}
     <div class="calc-grid">
+      <div class="calc-left">
       <section class="calc-card calc-ins"><h3>What you're pricing</h3>${CALC_IN.map(([k, l, st]) => `<label class="price-in"><span>${esc(l)}</span><input type="number" min="0" step="${st}" data-calc="${k}" value="${esc(i[k] == null ? '' : i[k])}" placeholder="0"></label>`).join('')}</section>
+      <section class="calc-card calc-ins calc-for"><h3>Who it's for</h3><p class="calc-for-help">For the PDF. Company and their name are needed to print it.</p>
+        ${CALC_FOR.map(([k, l, req]) => `<label class="price-in" data-for="${k}"><span>${esc(l)}${req ? ' <i>Needed</i>' : ''}</span><input type="text" data-calcfor="${k}" value="${esc(fr[k] || '')}"${k === 'by' && auth && auth.email ? ` placeholder="${esc(auth.email)}"` : ''}></label>`).join('')}
+        ${logoFieldHtml(fr.logo ? { src: fr.logo, ratio: fr.logoRatio } : null, 'calc')}</section>
+      </div>
       <div id="calcOut" class="calc-outs"></div>
     </div></div>`;
 }
@@ -3752,29 +3795,104 @@ function calcOutHtml() {
     </section>
     <section class="calc-card${calcBusy ? ' busy' : ''}"><h3>Discount authority</h3>
       <table class="calc-tbl"><thead><tr><th></th>${(sh.authHead || []).map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
-      <tbody>${(sh.auth || []).map(a => `<tr><th>${esc(a.label)}</th><td>${esc(calcMoney(a.annual))}</td><td>${esc(calcMoney(a.monthly))}</td></tr>`).join('')}</tbody></table>
+      <tbody>${(sh.auth || []).filter(a => !PRICE_UNOFFICIAL.test(a.label || '')).map(a => `<tr><th>${esc(a.label)}</th><td>${esc(calcMoney(a.annual))}</td><td>${esc(calcMoney(a.monthly))}</td></tr>`).join('')}</tbody></table>
       <dl class="calc-list">${sh.rate != null ? `<div><dt>Prepaid hours rate</dt><dd>${esc(calcMoney(sh.rate))}</dd></div>` : ''}${sh.cost != null ? `<div><dt>Cost of hours</dt><dd>${esc(calcMoney(sh.cost))}</dd></div>` : ''}${sh.days != null ? `<div><dt>Days a month (for JSAs)</dt><dd>${esc(calcMoney(sh.days, 'users'))}</dd></div>` : ''}</dl>
     </section>
     ${t ? `<section class="calc-card calc-tiers"><h3>Tiers</h3><div class="calc-scroll"><table class="calc-tbl"><thead><tr><th></th>${t.head.map((h, j) => `<th class="${j === col ? 'on' : ''}">${esc(h)}</th>`).join('')}</tr></thead>
       <tbody>${t.rows.map(row => `<tr><th>${esc(row.label)}</th>${row.cells.map((c, j) => `<td class="${j === col ? 'on' : ''}">${esc(calcMoney(c, row.label))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>` : ''}
     <div class="calc-src">${(sh.notes || []).map(x => `<p>${esc(x)}</p>`).join('')}<p>Read from the shared calculator ${esc(fmtDate((r.read || '').slice(0, 10)))}. An estimate: discount approvals still apply.</p></div>`;
 }
-function calcPaint() { const o = document.getElementById('calcOut'); if (o) o.innerHTML = calcOutHtml(); if (calcOpen && authHere() && auth && !calcOut && !calcBusy && !calcErr) calcRun(); }
+function calcPaint() { const o = document.getElementById('calcOut'); if (o) o.innerHTML = calcOutHtml(); calcPdfSync(); if (calcOpen && authHere() && auth && !calcOut && !calcBusy && !calcErr) calcRun(); }
 async function calcRun() {
   if (!authHere() || !auth) return;
   const i = calcIns(), n = k => { const v = String(i[k] == null ? '' : i[k]).trim(); return v === '' ? 0 : Number(v); };
   if (!(n('users') >= 1)) { calcErr = 'Type how many users.'; calcOut = null; calcPaint(); return; }
   const seq = ++calcSeq; calcBusy = true; calcErr = ''; document.querySelectorAll('#calcOut .calc-card').forEach(x => x.classList.add('busy'));
   try {
+    const ask = JSON.stringify(i);
     const out = await hsCall('price', { users: n('users'), bi: n('bi'), impl: n('impl'), svc: n('svc'), disc: n('disc'), full: true });
     if (seq !== calcSeq) return;   // a newer change is already on its way
-    calcOut = out;
+    calcOut = out; calcRan = ask;
   } catch (e) { if (seq !== calcSeq) return; calcErr = String(e.message || e).replace(/Couldn't reach HubSpot\. Type it in by hand\./, "Couldn't reach the pricing helper. Open the sheet instead.").replace(/HubSpot didn't answer\. Type it in by hand\./, "The pricing helper didn't answer. Open the sheet instead."); }
   calcBusy = false; calcPaint();
 }
+/* ---------- The pricing PDF (Trey, Nov 30, 2026: "polished, minimal and customer-facing") ----------
+   One landscape page in the same frame as the success plan pages: our logo top right, theirs beside it,
+   the company as the title. Only the price they're being offered: no discount limits, no tier table, nothing
+   internal. Every number is the calculator's own answer; the lines under the total are checked to add up to
+   the sheet's total, and if they ever don't, only the total prints. */
+function calcPdfWhy() {
+  const r = calcOut, f = calcFor();
+  if (!authHere() || !auth) return 'Sign in on the live page to price it first.';
+  if (calcErr) return 'The calculator has no answer for these numbers yet.';
+  if (!r || calcBusy || calcRan !== JSON.stringify(calcIns())) return 'Still working out the price.';
+  if (r.total == null) return 'The calculator has no tier for that many users.';
+  const miss = CALC_FOR.filter(([k, l, req]) => req && !String(f[k] || '').trim()).map(([k, l]) => l.toLowerCase());
+  return miss.length ? 'Add ' + miss.join(' and ') + ' first.' : '';
+}
+function calcPdfSync() { const b = document.getElementById('calcPdf'); if (!b) return; const why = calcPdfWhy(); b.classList.toggle('wait', !!why); b.title = why || 'Print or save a one-page pricing PDF for them'; }
+function calcLines() {
+  const r = calcOut, sh = r.sheet || {}, i = calcIns(), num = k => { const v = Number(String(i[k] == null ? '' : i[k]).trim() || 0); return isFinite(v) ? v : 0; };
+  const users = num('users'), disc = num('disc'), bi = num('bi'), impl = num('impl'), svc = num('svc'), rate = typeof sh.rate === 'number' ? sh.rate : null;
+  const t = sh.table, col = t ? t.head.indexOf(r.tier) : -1, biRow = t && t.rows.find(x => /^bi user/i.test(x.label || '')), biP = biRow && col >= 0 ? biRow.cells[col] : null;
+  const L = [{ label: (r.tier || '') + ': ' + users.toLocaleString('en-US') + ' users', detail: money(r.perUser) + ' per user, per month', amt: r.base }];
+  if (disc > 0) L.push({ label: 'Discount (' + disc + '%)', detail: 'On the ' + r.tier + ' price', amt: -Math.round(r.base * disc) / 100 });
+  if (typeof r.setup === 'number') L.push({ label: 'Implementation', amt: r.setup });
+  else {
+    if (bi > 0 && typeof biP === 'number') L.push({ label: 'BI users: ' + bi, detail: money(biP) + ' per BI user, per month', amt: bi * biP * 12 });
+    if (impl > 0 && rate != null) L.push({ label: 'Implementation: ' + impl + ' hours', detail: money(rate) + ' an hour', amt: impl * rate });
+    else if (impl === 0 && r.setup) L.push({ label: 'Implementation', text: String(r.setup) });
+    if (svc > 0 && rate != null) L.push({ label: 'Service hours: ' + svc + ' a year', detail: money(rate) + ' an hour', amt: svc * rate });
+  }
+  const sum = L.reduce((a, x) => a + (typeof x.amt === 'number' ? x.amt : 0), 0);
+  return Math.abs(sum - r.total) < 0.01 ? L : [{ label: (r.tier || '') + ': ' + users.toLocaleString('en-US') + ' users', amt: r.total }];
+}
+function calcPrintHtml() {
+  const r = calcOut, sh = r.sheet || {}, f = calcFor(), logo = docLogo(), today = fmtDate(new Date().toISOString().slice(0, 10));
+  const users = Number(calcIns().users) || 0, by = String(f.by || '').trim();
+  const their = f.logo ? `<img class="doc-their" alt="${esc(f.company || 'Their logo')}" src="${esc(f.logo)}" style="${logoBox(f.logoRatio)}"><span class="doc-logo-sep"></span>` : '';
+  const neg = v => v < 0 ? '-' + money(-v) : money(v);
+  const lines = calcLines().map(x => `<tr><td><b>${esc(x.label)}</b>${x.detail ? `<span>${esc(x.detail)}</span>` : ''}</td><td>${x.text ? esc(x.text) : esc(neg(x.amt))}</td></tr>`).join('');
+  const notes = (sh.notes || []).map(x => String(x).replace(/^\*+\s*/, '')).filter(x => /smartpath/i.test(x) && r.tier === 'SmartPath');
+  return `<div class="doc"><div class="doc-pages"><section class="doc-page">
+    <header class="doc-head"><div><div class="doc-eyebrow">SmartTagIt pricing</div><div class="doc-account">${esc(f.company || '')}</div></div><div class="doc-logos">${their}${logo ? `<img class="doc-logo" alt="FactorLab" src="${logo}">` : ''}</div></header>
+    <div class="np-top"><div class="np-kicker">Your pricing · ${esc(today)}</div><h2 class="np-head big">${esc(r.tier)} plan for ${esc(users.toLocaleString('en-US'))} users</h2>
+      <p class="np-sub">Prepared for ${esc(String(f.name || '').trim())}${String(f.title || '').trim() ? ', ' + esc(String(f.title).trim()) : ''}.${by ? ' Prepared by ' + esc(by) + '.' : ''}</p></div>
+    <div class="doc-body"><div class="cp-grid">
+      <div><div class="cp-lab">What's in the price</div><table class="cp-lines"><tbody>${lines}</tbody>
+        <tfoot><tr><td><b>Total a year</b></td><td>${esc(money(r.total))}</td></tr></tfoot></table>
+        ${notes.map(n => `<p class="cp-note">${esc(n)}</p>`).join('')}</div>
+      <div class="cp-total"><div class="np-lab">Total a year</div><div class="cp-big">${esc(money(r.total))}</div>
+        <div class="cp-row"><span>Total a month</span><b>${esc(money(r.monthly))}</b></div>
+        <div class="cp-row"><span>Per user, per month</span><b>${esc(money(r.perUser))}</b></div></div>
+    </div></div>
+    <footer class="doc-foot"><span>Prepared ${esc(today)}</span><span></span></footer></section></div></div>`;
+}
+async function calcPrint() {
+  const why = calcPdfWhy();
+  if (why) {
+    const f = calcFor(); let first = null;
+    CALC_FOR.forEach(([k, l, req]) => { const box = document.querySelector(`.calc-for [data-for="${k}"]`); if (box && req && !String(f[k] || '').trim()) { box.classList.add('need'); first = first || box.querySelector('input'); } });
+    if (first) first.focus();
+    showToast(why); return;
+  }
+  let el = document.getElementById('calcPrint'); if (!el) { el = document.createElement('div'); el.id = 'calcPrint'; el.className = 'calc-print'; document.body.appendChild(el); }
+  el.innerHTML = calcPrintHtml();
+  await Promise.all([...el.querySelectorAll('img')].map(im => im.decode ? im.decode().catch(() => {}) : null));
+  const f = calcFor();
+  document.title = (f.company || 'Pricing').trim() + ' SmartTagIt pricing ' + new Date().toISOString().slice(0, 10);
+  document.body.classList.add('calc-printing');
+  setTimeout(() => window.print(), 50);
+}
+window.addEventListener('afterprint', () => document.body.classList.remove('calc-printing'));
 function calcSoon() { clearTimeout(calcTimer); calcTimer = setTimeout(calcRun, 350); }
 function openCalc(on) {
-  calcOpen = on; calcErr = ''; if (on) { calcOut = null; } document.getElementById('calcBtn').classList.toggle('on', on);
+  calcOpen = on; calcErr = ''; if (on) { calcOut = null; calcRan = ''; }
+  const p = cur(), fr = calcFor();
+  if (on && p && !fr.company && !fr.name && !fr.logo) {   // opened from a plan: start from that plan's company
+    const m = p.meta, px = p.meta.template === 'prospect' ? (p.data.pxWho || {}) : {};
+    calcForSave({ company: m.account || '', name: String(px.contact || m.contact || '').split(/[,(]/)[0].trim(), title: String(px.role || '').length < 60 ? String(px.role || '') : '', by: '', logo: m.logo || '', logoRatio: m.logoRatio || 0 });
+  } document.getElementById('calcBtn').classList.toggle('on', on);
   document.getElementById('work').innerHTML = ''; renderAll(); window.scrollTo(0, 0);
 }
 function priceIns(p) {
@@ -3796,7 +3914,7 @@ function priceBoxHtml(p) {
   const res = r ? `<div class="price-out${stale ? ' stale' : ''}">
       ${r.total == null ? `<p class="price-none">${esc(r.tier || 'No price for these numbers')}. The calculator has no tier for ${esc((q.ran || {}).users || '')} users.</p>` : `
       <div class="price-head"><div><span>Tier</span><b>${esc(r.tier)}</b></div><div><span>Per user, per month</span><b>${esc(money(r.perUser))}</b></div><div><span>Total a year</span><b>${esc(money(r.total))}</b></div><div><span>Total a month</span><b>${esc(money(r.monthly))}</b></div></div>
-      <div class="price-rows"><span>Base a year: ${esc(money(r.base))}</span><span>Implementation: ${esc(money(r.setup))}</span>${r.hours ? `<span>Service hours: ${esc(r.hours)}</span>` : ''}${(r.limits || []).filter(x => x.annual != null).map(x => `<span>${esc(x.label)}: ${esc(money(x.annual))} a year</span>`).join('')}</div>`}
+      <div class="price-rows"><span>Base a year: ${esc(money(r.base))}</span><span>Implementation: ${esc(money(r.setup))}</span>${r.hours ? `<span>Service hours: ${esc(r.hours)}</span>` : ''}${(r.limits || []).filter(x => x.annual != null && !PRICE_UNOFFICIAL.test(x.label || '')).map(x => `<span>${esc(x.label)}: ${esc(money(x.annual))} a year</span>`).join('')}</div>`}
       <p class="price-src">From the shared calculator, read ${esc(fmtDate((r.read || '').slice(0, 10)))}. An estimate: discount approvals still apply.${stale ? ' <b>The numbers above changed: press Price it again.</b>' : ''}</p>
       ${!px && r.total != null && !stale ? `<button class="btn small" data-action="price-put">Put in Account economics</button>` : ''}</div>` : '';
   return `<div class="field price-box"><div class="field-label">Price this deal <span class="price-tag">FactorLab only</span></div>
@@ -4168,12 +4286,12 @@ function logoBox(ratio) {
    in the PDF. A link is copied in the same way when the site allows it; otherwise the link itself is
    saved, and the logo shows when the page is online. */
 let welcomeLogo = null;                       // { src, ratio } picked before the plan exists
-const logoMsg = { welcome: '', plan: '' };    // the line under the logo box: what happened
+const logoMsg = { welcome: '', plan: '', calc: '' };    // the line under the logo box: what happened
 let logoBusy = '';
 function logoFieldHtml(lg, scope) {
   const msg = logoBusy === scope ? 'Getting the logo...' : logoMsg[scope] || '';
   return `<div class="field" id="logoField-${scope}"><label>Their logo <span style="font-weight:400;color:var(--faint)">(optional)</span></label>
-    <div class="help">Shows next to ours at the top of every page of their plan. Any picture file, or a link to one.</div>
+    <div class="help">${scope === 'calc' ? 'Shows next to ours at the top of the PDF.' : 'Shows next to ours at the top of every page of their plan.'} Any picture file, or a link to one.</div>
     <div class="logo-pick">
       ${lg && lg.src ? `<div class="logo-prev"><img src="${esc(lg.src)}" alt="Their logo"><button class="qs-more" data-action="logo-clear" data-scope="${scope}">Remove</button></div>` : ''}
       <label class="fill-drop small" data-drop="logo-${scope}"><input type="file" data-logo-file="${scope}" hidden>${lg && lg.src ? 'Drop a different file here, or <u>choose one</u>' : 'Drop their logo here, or <u>choose a file</u>'}</label>
@@ -4195,11 +4313,13 @@ document.addEventListener('input', e => {
 function logoRefresh(scope) {
   const el = document.getElementById('logoField-' + scope); if (!el) return;
   const p = cur();
-  el.outerHTML = logoFieldHtml(scope === 'welcome' ? welcomeLogo : p && p.meta.logo ? { src: p.meta.logo, ratio: p.meta.logoRatio } : null, scope);
+  const fr = scope === 'calc' ? calcFor() : null;
+  el.outerHTML = logoFieldHtml(scope === 'calc' ? (fr.logo ? { src: fr.logo, ratio: fr.logoRatio } : null) : scope === 'welcome' ? welcomeLogo : p && p.meta.logo ? { src: p.meta.logo, ratio: p.meta.logoRatio } : null, scope);
 }
 function logoSet(scope, lg, msg) {
   logoBusy = ''; logoMsg[scope] = msg || '';
   if (scope === 'welcome') welcomeLogo = lg;
+  else if (scope === 'calc') { const fr = calcFor(); fr.logo = lg ? lg.src : ''; fr.logoRatio = lg ? lg.ratio || 0 : 0; calcForSave(fr); }
   else { const p = cur(); if (p) { p.meta.logo = lg ? lg.src : ''; p.meta.logoRatio = lg ? lg.ratio || 0 : 0; saveSoon(); sideSoon(); } }
   logoRefresh(scope);
 }
@@ -4999,7 +5119,8 @@ function go(sec) {
 
 function handleInput(e) {
   const t = e.target, p = cur();
-  if (t.dataset && t.dataset.calc) { const i = calcIns(); i[t.dataset.calc] = t.value; calcSave(i); calcSoon(); return; }
+  if (t.dataset && t.dataset.calc) { const i = calcIns(); i[t.dataset.calc] = t.value; calcSave(i); calcPdfSync(); calcSoon(); return; }
+  if (t.dataset && t.dataset.calcfor) { const fr = calcFor(); fr[t.dataset.calcfor] = t.value; calcForSave(fr); const b = t.closest('.price-in'); if (b && t.value.trim()) b.classList.remove('need'); calcPdfSync(); return; }
   if (!p) return;
   if (t.dataset.fillDoc != null && t.dataset.k) { const st = fillState(p), d = st.docs[+t.dataset.fillDoc]; if (d) { d[t.dataset.k] = t.value; if (t.dataset.k === 'kind' && e.type === 'change') renderWork(); const b = document.querySelector('#work [data-action=fill-copy]'); if (b) b.disabled = !((st.paste || '').trim() || st.docs.some(x => (x.text || '').trim())); } return; }
   if (t.dataset.price) { const q = p.meta.quote = Object.assign({}, p.meta.quote || {}); q.in = Object.assign(priceIns(p), { [t.dataset.price]: t.value }); saveSoon(); const o = document.querySelector('#work .price-out'); if (o && JSON.stringify(q.in) !== JSON.stringify(q.ran || {})) { o.classList.add('stale'); const b = o.querySelector('[data-action=price-put]'); if (b) b.remove(); } return; }
@@ -5182,7 +5303,8 @@ function handleClick(e) {
   if (act === 'wtab') { welcomeTab = a.dataset.v === 'old' ? 'old' : 'new'; renderWork(); return; }
   if (act === 'wopen') { const id = a.dataset.id; if (!plans[id]) return; fadeSwap(() => { welcomeTab = 'new'; currentId = id; currentSec = resumeStep(plans[id]); saveNow(); renderAll(); }); return; }
   if (act === 'calc-close') { openCalc(false); return; }
-  if (act === 'calc-reset') { const d = calcOut && calcOut.sheet && calcOut.sheet.defaults; calcSave(d || { users: 20, bi: 0, impl: 0, svc: 0, disc: 0 }); document.getElementById('work').innerHTML = ''; renderWork(); calcSoon(); return; }
+  if (act === 'calc-pdf') { calcPrint(); return; }
+  if (act === 'calc-reset') { const d = calcOut && calcOut.sheet && calcOut.sheet.defaults; calcSave(d || { users: 20, bi: 0, impl: 0, svc: 0, disc: 0 }); calcForSave({}); logoMsg.calc = ''; document.getElementById('work').innerHTML = ''; renderWork(); calcSoon(); return; }
   if (act === 'price-src') { e.preventDefault(); if (cur()) priceJump(cur(), a.dataset.k); return; }
   if (act === 'price-run') { if (cur()) priceRun(cur()); return; }
   if (act === 'price-put') { if (cur()) pricePut(cur()); return; }
