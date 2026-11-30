@@ -217,8 +217,48 @@ const ACTIONS: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     for (const k of ["users", "bi", "impl", "svc", "disc"] as const) hf.setCellContents({ sheet: sid, row: at[k].row, col: at[k].col }, [[ins[k]]]);
     const get = (k: keyof typeof at) => { const v = hf.getCellValue({ sheet: sid, row: at[k].row, col: at[k].col }); return typeof v === "object" && v !== null ? null : v; };
     const limits = caps.map(x => { const v = hf.getCellValue({ sheet: sid, row: x.row, col: x.col }); return { label: x.label, annual: typeof v === "number" ? v : null }; });
-    const out = { read: book.read, tier: get("tier"), perUser: get("perUser"), base: get("base"), total: get("total"), monthly: get("monthly"),
+    const out: Record<string, unknown> = { read: book.read, tier: get("tier"), perUser: get("perUser"), base: get("base"), total: get("total"), monthly: get("monthly"),
       setup: get("setup"), hours: get("hours"), limits, discLabel: at.disc.label };
+    // The Calculator page (b.full): the rest of the sheet, all found by labels, so the page can lay it out in full.
+    if (b.full) {
+      const val = (r: number, c: number) => { const v = hf.getCellValue({ sheet: sid, row: r, col: c }); return typeof v === "object" && v !== null ? null : v; };
+      const opt = (re: RegExp, formula: boolean | null) => { try { return find(re, formula); } catch { return null; } };
+      const jsa = opt(/^monthly jsa/i, true), days = opt(/^days\/month$/i, false), rate = opt(/^prepaid hours rate$/i, false), cost = opt(/^cost of hours$/i, true);
+      // Discount authority: the rows under its header, each with a year and a month.
+      const auth: { label: string; annual: unknown; monthly: unknown }[] = []; let authHead: string[] = [];
+      const ah = opt(/^discount authority:?$/i, null);
+      if (ah) {
+        authHead = [calc[ah.row][ah.col], calc[ah.row][ah.col + 1]].map(x => String(x ?? ""));
+        for (let r = ah.row + 1; r < calc.length; r++) {
+          const l = calc[r]?.[ah.col - 1]; if (typeof l !== "string" || !l.trim() || !String(calc[r][ah.col] ?? "").startsWith("=")) break;
+          auth.push({ label: l.trim(), annual: val(r, ah.col), monthly: val(r, ah.col + 1) });
+        }
+      }
+      // The tier table: the header row above "Users (Up To)", then every labeled row under it.
+      let table: { head: string[]; rows: { label: string; cells: unknown[] }[] } | null = null;
+      const tu = opt(/^users \(up to\)$/i, null);
+      if (tu) {
+        const lc = tu.col - 1, head: string[] = [];
+        for (let c = tu.col; calc[tu.row - 1]?.[c] != null && String(calc[tu.row - 1][c]).trim(); c++) head.push(String(hf.getCellValue({ sheet: sid, row: tu.row - 1, col: c })));
+        const rows: { label: string; cells: unknown[] }[] = [];
+        for (let r = tu.row; r < calc.length; r++) {
+          const l = calc[r]?.[lc]; if (typeof l !== "string" || !l.trim() || l.trim().startsWith("*")) break;
+          rows.push({ label: l.trim(), cells: head.map((_, i) => val(r, tu.col + i)) });
+        }
+        table = { head, rows };
+      }
+      const notes = calc.flat().filter(x => typeof x === "string" && x.trim().startsWith("*")).map(x => String(x).trim());
+      // The starting numbers, from the hidden Template tab the sheet's own Reset uses.
+      const tpl = book.tabs.Template, dv = (k: keyof typeof at) => { const v = tpl?.[at[k].row]?.[at[k].col]; return typeof v === "number" ? v : 0; };
+      Object.assign(out, {
+        sheet: {
+          users: ins.users, jsa: jsa ? val(jsa.row, jsa.col) : null, jsaLabel: jsa?.label, days: days ? val(days.row, days.col) : null,
+          rate: rate ? val(rate.row, rate.col) : null, cost: cost ? val(cost.row, cost.col) : null,
+          authHead, auth, table, notes,
+          defaults: { users: dv("users"), bi: dv("bi"), impl: dv("impl"), svc: dv("svc"), disc: Math.round(dv("disc") * 10000) / 100 },
+        },
+      });
+    }
     hf.destroy();
     return out;
   },

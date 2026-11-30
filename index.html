@@ -483,6 +483,43 @@ body.slides .doc-page.on { display: flex; }
 .price-rows { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink); margin-top: 10px; }
 .price-src { font-size: 12px; color: var(--muted); margin: 10px 0 8px; }
 .price-none { margin: 0; font-size: 14px; }
+/* Calculator page */
+.calc-btn { color: var(--amber); border-color: var(--amber); background: var(--amber-soft); font-weight: 600; }
+.calc-btn:hover, .calc-btn.on { background: var(--amber); color: #fff; border-color: var(--amber); }
+body.calc-open .nav, body.calc-open .side, body.calc-open #mapFab, body.calc-open #backFab, body.calc-open #startFab { display: none !important; }
+body.calc-open .app { grid-template-columns: minmax(0, 1fr) !important; }
+body.calc-open .work { width: 100%; max-width: 1080px; margin: 0 auto; }
+.calc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.calc-h { font-family: 'FL Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; font-size: 30px; font-weight: 600; margin: 4px 0 4px; line-height: 1; }
+.calc-head-act { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.calc-head-act a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+.calc-grid { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; }
+.calc-outs { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.calc-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; transition: opacity .15s; }
+.calc-card.busy { opacity: .55; }
+.calc-card h3 { font-family: 'FL Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; letter-spacing: .03em; font-size: 15px; color: var(--muted); margin: 0 0 10px; }
+.calc-ins { display: flex; flex-direction: column; gap: 10px; position: sticky; top: calc(var(--topbar) + 12px); }
+.calc-wait { color: var(--muted); font-size: 14px; }
+.calc-big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.calc-big span { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.calc-big b { font-size: 24px; color: var(--ink); }
+.calc-big div:first-child b { color: var(--amber); }
+.calc-list { margin: 0; }
+.calc-list div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
+.calc-list div:last-child { border-bottom: 0; }
+.calc-list dt { color: var(--muted); }
+.calc-list dd { margin: 0; font-weight: 600; color: var(--ink); text-align: right; }
+.calc-tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-bottom: 8px; }
+.calc-tbl th, .calc-tbl td { padding: 7px 8px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.calc-tbl tbody th, .calc-tbl thead th:first-child { text-align: left; font-weight: 500; color: var(--muted); }
+.calc-tbl thead th { font-weight: 700; color: var(--ink); }
+.calc-tbl .on { background: var(--amber-soft); color: var(--ink); font-weight: 700; }
+.calc-tiers { grid-column: 1 / -1; }
+.calc-scroll { overflow-x: auto; }
+.calc-src { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+.calc-src p { margin: 0 0 3px; }
+@media (max-width: 900px) { .calc-grid, .calc-outs { grid-template-columns: minmax(0, 1fr); } .calc-ins { position: static; } }
+@media (max-width: 560px) { .calc-big { grid-template-columns: 1fr 1fr; } .calc-big b { font-size: 20px; } }
 .present { display: none; position: fixed; inset: 0; background: var(--surface); z-index: 50; overflow-y: auto; }
 .present.show { display: block; }
 .present-bar { position: sticky; top: 0; display: flex; flex-wrap: wrap; row-gap: 8px; gap: 10px; align-items: center; padding: 10px 24px; background: var(--surface); border-bottom: 1px solid var(--line); z-index: 2; }
@@ -1013,6 +1050,7 @@ table.grid td .other-box { margin-top: 4px; }
   <select class="plan-picker" id="planPicker" aria-label="Choose a plan"></select>
   <div class="spacer"></div>
   <span class="saved" id="savedNote"></span>
+  <button class="btn calc-btn" id="calcBtn" title="The shared pricing calculator, run live">Calculator</button>
   <div class="menu" id="callMenu">
     <button class="btn" id="callBtn" aria-haspopup="true">During a call</button>
     <div class="menu-list">
@@ -2829,6 +2867,7 @@ function loadAll() {
      Continue an old one. Only the round trip to Google's sign-in comes back to the plan you were on. */
   let back = null; try { back = sessionStorage.getItem('spb.back'); sessionStorage.removeItem('spb.back'); } catch (e) {}
   currentId = back && plans[back] ? back : null;
+  if (back === '__calc') calcOpen = true;   // signed in from the Calculator: straight back to it
   if (currentId) currentSec = resumeStep(plans[currentId]);
 }
 /* Pick up where you left off (Keith, Nov 9 2026: "I don't want to start over when I talk to them next week").
@@ -3169,14 +3208,16 @@ function backTarget() {
 }
 function updateBackFab() {
   const sf = document.getElementById('startFab');   // Start over: on every step of an open plan, Account basics included
-  if (sf) sf.style.display = cur() && !builder && !repick && !document.getElementById('present').classList.contains('show') ? '' : 'none';
+  if (sf) sf.style.display = cur() && !builder && !repick && !calcOpen && !document.getElementById('present').classList.contains('show') ? '' : 'none';
   const b = document.getElementById('backFab'); if (!b) return;
   const t = backTarget(), presenting = document.getElementById('present').classList.contains('show');
-  b.style.display = t && !presenting ? '' : 'none';
+  b.style.display = t && !presenting && !calcOpen ? '' : 'none';
   if (t) b.title = 'Back to ' + (t === '__start' ? 'the starting point' : secName(t));
 }
 function renderWorkInner() {
   const work = document.getElementById('work');
+  document.body.classList.toggle('calc-open', calcOpen); const cb = document.getElementById('calcBtn'); if (cb) cb.classList.toggle('on', calcOpen);
+  if (calcOpen) { if (!work.querySelector('.calc')) { work.innerHTML = calcHtml(); calcPaint(); } return; }
   if (builder && (!builder.forPlan || builder.forPlan === currentId)) { work.innerHTML = builderHtml(); return; }
   const p = cur();
   if (!p) { work.innerHTML = pendingNew ? startHtml() : welcomeHtml(); if (!pendingNew) welcomeAudApply(); return; }
@@ -3668,6 +3709,73 @@ function priceJump(p, k) {
     const box = el.closest('.field') || el; box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
     try { el.focus({ preventScroll: true }); } catch (e) {}
   }, 60);
+}
+/* ---------- The Calculator page (Trey, Nov 30, 2026) ----------
+   The shared pricing calculator as its own page: Calculator in the top bar. Same five boxes as the sheet; every
+   answer comes from the sheet's own formulas through the helper (action "price" with full: true), worked out
+   again a moment after each change, the way the sheet recalculates as you type. Reset puts back the sheet's
+   own starting numbers (its hidden Template tab). No prices live in this page's code; the numbers typed here
+   are kept in this browser only (spb.calc). FactorLab only, signed in on the live page. */
+var calcOpen = false, calcOut = null, calcBusy = false, calcErr = '', calcTimer = null, calcSeq = 0;
+const CALC_IN = [['users', 'Users', 1], ['bi', 'BI users', 1], ['impl', 'Implementation hours', 1], ['svc', 'Service hours (annual)', 1], ['disc', 'Applied discount %', 0.5]];
+function calcIns() { try { return JSON.parse(localStorage.getItem('spb.calc') || 'null') || { users: 20, bi: 0, impl: 0, svc: 0, disc: 0 }; } catch (e) { return { users: 20, bi: 0, impl: 0, svc: 0, disc: 0 }; } }
+function calcSave(i) { try { localStorage.setItem('spb.calc', JSON.stringify(i)); } catch (e) {} }
+function calcHtml() {
+  const i = calcIns(), live = authHere();
+  const gate = !live ? `<p class="price-note">The calculator runs on the live page when you're signed in. <a href="${PRICE_SHEET_URL}" target="_blank" rel="noopener">Open the sheet</a></p>`
+    : !auth ? `<p class="price-note"><button class="btn small primary" data-cmd="signin">Sign in with Google</button> to run the shared calculator.</p>` : '';
+  return `<div class="calc">
+    <div class="calc-head"><div><div class="sec-branch">FactorLab only</div><h2 class="calc-h">Pricing calculator</h2>
+      <p class="sec-intro">The shared pricing calculator, run live with its own formulas. Nothing you type here changes the sheet.</p></div>
+      <div class="calc-head-act"><button class="btn" data-action="calc-reset">Reset</button><a class="btn" href="${PRICE_SHEET_URL}" target="_blank" rel="noopener">Open the sheet</a><button class="btn ghost" data-action="calc-close">Back</button></div></div>
+    ${gate}
+    <div class="calc-grid">
+      <section class="calc-card calc-ins"><h3>What you're pricing</h3>${CALC_IN.map(([k, l, st]) => `<label class="price-in"><span>${esc(l)}</span><input type="number" min="0" step="${st}" data-calc="${k}" value="${esc(i[k] == null ? '' : i[k])}" placeholder="0"></label>`).join('')}</section>
+      <div id="calcOut" class="calc-outs"></div>
+    </div></div>`;
+}
+const calcMoney = (v, label) => typeof v === 'number' && !/^(users|minimum|maximum|jsa|service hours)/i.test(label || '') ? money(v) : typeof v === 'number' ? (v >= 999999 ? 'No limit' : v.toLocaleString('en-US')) : String(v == null ? '' : v);
+function calcOutHtml() {
+  const r = calcOut;
+  if (calcErr) return `<div class="calc-card"><div class="fill-err" style="margin:0">${esc(calcErr)}</div></div>`;
+  if (!r) return `<div class="calc-card calc-wait">${authHere() && auth ? 'Working it out...' : 'Prices show here once you\'re signed in on the live page.'}</div>`;
+  const sh = r.sheet || {}, t = sh.table, col = t ? t.head.indexOf(r.tier) : -1, none = r.total == null;
+  return `<section class="calc-card calc-main${calcBusy ? ' busy' : ''}">
+      <div class="calc-big"><div><span>Tier</span><b>${esc(r.tier || '')}</b></div><div><span>Total a year</span><b>${none ? '-' : esc(money(r.total))}</b></div><div><span>Total a month</span><b>${none ? '-' : esc(money(r.monthly))}</b></div></div>
+      <dl class="calc-list">
+        <div><dt>Per user, per month</dt><dd>${esc(calcMoney(r.perUser))}</dd></div>
+        ${sh.jsaLabel ? `<div><dt>${esc(sh.jsaLabel)}</dt><dd>${esc(calcMoney(sh.jsa, 'jsa'))}</dd></div>` : ''}
+        <div><dt>Service hours (annual)</dt><dd>${esc(calcMoney(r.hours, 'users'))}</dd></div>
+        <div><dt>Implementation</dt><dd>${esc(calcMoney(r.setup))}</dd></div>
+      </dl>
+      ${none ? `<p class="price-none">${esc(r.tier || 'No price')} for ${esc(sh.users)} users: the calculator has no tier for that many.</p>` : ''}
+    </section>
+    <section class="calc-card${calcBusy ? ' busy' : ''}"><h3>Discount authority</h3>
+      <table class="calc-tbl"><thead><tr><th></th>${(sh.authHead || []).map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+      <tbody>${(sh.auth || []).map(a => `<tr><th>${esc(a.label)}</th><td>${esc(calcMoney(a.annual))}</td><td>${esc(calcMoney(a.monthly))}</td></tr>`).join('')}</tbody></table>
+      <dl class="calc-list">${sh.rate != null ? `<div><dt>Prepaid hours rate</dt><dd>${esc(calcMoney(sh.rate))}</dd></div>` : ''}${sh.cost != null ? `<div><dt>Cost of hours</dt><dd>${esc(calcMoney(sh.cost))}</dd></div>` : ''}${sh.days != null ? `<div><dt>Days a month (for JSAs)</dt><dd>${esc(calcMoney(sh.days, 'users'))}</dd></div>` : ''}</dl>
+    </section>
+    ${t ? `<section class="calc-card calc-tiers"><h3>Tiers</h3><div class="calc-scroll"><table class="calc-tbl"><thead><tr><th></th>${t.head.map((h, j) => `<th class="${j === col ? 'on' : ''}">${esc(h)}</th>`).join('')}</tr></thead>
+      <tbody>${t.rows.map(row => `<tr><th>${esc(row.label)}</th>${row.cells.map((c, j) => `<td class="${j === col ? 'on' : ''}">${esc(calcMoney(c, row.label))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>` : ''}
+    <div class="calc-src">${(sh.notes || []).map(x => `<p>${esc(x)}</p>`).join('')}<p>Read from the shared calculator ${esc(fmtDate((r.read || '').slice(0, 10)))}. An estimate: discount approvals still apply.</p></div>`;
+}
+function calcPaint() { const o = document.getElementById('calcOut'); if (o) o.innerHTML = calcOutHtml(); if (calcOpen && authHere() && auth && !calcOut && !calcBusy && !calcErr) calcRun(); }
+async function calcRun() {
+  if (!authHere() || !auth) return;
+  const i = calcIns(), n = k => { const v = String(i[k] == null ? '' : i[k]).trim(); return v === '' ? 0 : Number(v); };
+  if (!(n('users') >= 1)) { calcErr = 'Type how many users.'; calcOut = null; calcPaint(); return; }
+  const seq = ++calcSeq; calcBusy = true; calcErr = ''; document.querySelectorAll('#calcOut .calc-card').forEach(x => x.classList.add('busy'));
+  try {
+    const out = await hsCall('price', { users: n('users'), bi: n('bi'), impl: n('impl'), svc: n('svc'), disc: n('disc'), full: true });
+    if (seq !== calcSeq) return;   // a newer change is already on its way
+    calcOut = out;
+  } catch (e) { if (seq !== calcSeq) return; calcErr = String(e.message || e).replace(/Couldn't reach HubSpot\. Type it in by hand\./, "Couldn't reach the pricing helper. Open the sheet instead.").replace(/HubSpot didn't answer\. Type it in by hand\./, "The pricing helper didn't answer. Open the sheet instead."); }
+  calcBusy = false; calcPaint();
+}
+function calcSoon() { clearTimeout(calcTimer); calcTimer = setTimeout(calcRun, 350); }
+function openCalc(on) {
+  calcOpen = on; calcErr = ''; if (on) { calcOut = null; } document.getElementById('calcBtn').classList.toggle('on', on);
+  document.getElementById('work').innerHTML = ''; renderAll(); window.scrollTo(0, 0);
 }
 function priceIns(p) {
   const q = p.meta.quote || {}, i = Object.assign({}, q.in || {});
@@ -4879,7 +4987,7 @@ let sideTimer = null;
 function sideSoon() { clearTimeout(sideTimer); sideTimer = setTimeout(() => { renderSide(); renderNav(); updateStepBar(); updateRemoveLink(); renderShare(); }, 150); }
 
 function go(sec) {
-  builder = null; repick = false; fillDone = '';
+  builder = null; repick = false; fillDone = ''; if (calcOpen) { calcOpen = false; document.getElementById('calcBtn').classList.remove('on'); }
   currentSec = sec = pxHost(cur(), sec);
   if (sec !== 'fill' && sec !== 'hssave' && sec !== 'finish') rememberStep(currentId, sec);
   if (sec === 'hssave') hsSave = { ok: false, done: {} };
@@ -4891,6 +4999,7 @@ function go(sec) {
 
 function handleInput(e) {
   const t = e.target, p = cur();
+  if (t.dataset && t.dataset.calc) { const i = calcIns(); i[t.dataset.calc] = t.value; calcSave(i); calcSoon(); return; }
   if (!p) return;
   if (t.dataset.fillDoc != null && t.dataset.k) { const st = fillState(p), d = st.docs[+t.dataset.fillDoc]; if (d) { d[t.dataset.k] = t.value; if (t.dataset.k === 'kind' && e.type === 'change') renderWork(); const b = document.querySelector('#work [data-action=fill-copy]'); if (b) b.disabled = !((st.paste || '').trim() || st.docs.some(x => (x.text || '').trim())); } return; }
   if (t.dataset.price) { const q = p.meta.quote = Object.assign({}, p.meta.quote || {}); q.in = Object.assign(priceIns(p), { [t.dataset.price]: t.value }); saveSoon(); const o = document.querySelector('#work .price-out'); if (o && JSON.stringify(q.in) !== JSON.stringify(q.ran || {})) { o.classList.add('stale'); const b = o.querySelector('[data-action=price-put]'); if (b) b.remove(); } return; }
@@ -5072,6 +5181,8 @@ function handleClick(e) {
   if (act === 'present') { openPresent(); return; }
   if (act === 'wtab') { welcomeTab = a.dataset.v === 'old' ? 'old' : 'new'; renderWork(); return; }
   if (act === 'wopen') { const id = a.dataset.id; if (!plans[id]) return; fadeSwap(() => { welcomeTab = 'new'; currentId = id; currentSec = resumeStep(plans[id]); saveNow(); renderAll(); }); return; }
+  if (act === 'calc-close') { openCalc(false); return; }
+  if (act === 'calc-reset') { const d = calcOut && calcOut.sheet && calcOut.sheet.defaults; calcSave(d || { users: 20, bi: 0, impl: 0, svc: 0, disc: 0 }); document.getElementById('work').innerHTML = ''; renderWork(); calcSoon(); return; }
   if (act === 'price-src') { e.preventDefault(); if (cur()) priceJump(cur(), a.dataset.k); return; }
   if (act === 'price-run') { if (cur()) priceRun(cur()); return; }
   if (act === 'price-put') { if (cur()) pricePut(cur()); return; }
@@ -5281,6 +5392,7 @@ document.addEventListener('click', e => { TOP_MENUS.forEach(m => { if (!e.target
 document.getElementById('callMenu').addEventListener('click', e => { const b = e.target.closest('[data-click]'); if (!b) return; topMenu(''); document.getElementById(b.dataset.click).click(); });
 document.getElementById('importFile').addEventListener('change', e => { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ''; });
 document.getElementById('presentBtn').addEventListener('click', openPresent);
+document.getElementById('calcBtn').addEventListener('click', () => openCalc(!calcOpen));
 document.getElementById('closePresent').addEventListener('click', () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); docEditing = false; document.getElementById('present').classList.remove('show'); });
 document.getElementById('hsFromPlan').addEventListener('click', () => { if (!cur()) return; document.getElementById('present').classList.remove('show'); go('hssave'); });
 document.getElementById('customerView').addEventListener('change', openPresent);
@@ -5504,7 +5616,7 @@ function authMenu() {
   b.textContent = auth ? 'Sign out of HubSpot (' + auth.email + ')' : 'Sign in with Google (HubSpot)';
 }
 function signIn() {
-  try { saveNow(); sessionStorage.setItem('spb.back', currentId || ''); } catch (e) {}
+  try { saveNow(); sessionStorage.setItem('spb.back', calcOpen ? '__calc' : currentId || ''); } catch (e) {}
   const back = location.origin === 'https://treyfact.github.io' ? LIVE_URL : location.origin + location.pathname;
   location.href = TEAM_URL + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(back) + '&hd=factorlab.com';
 }
@@ -6951,7 +7063,7 @@ paintTheme();
   function update() {
     const up = sideInView(), html = up ? 'Back to editing<span class="fab-arrow" aria-hidden="true">&uarr;</span>' : 'See the map<span class="fab-arrow" aria-hidden="true">&darr;</span>';
     if (fab.innerHTML !== html) fab.innerHTML = html;
-    fab.style.display = cur() && !builder && !repick ? '' : 'none';
+    fab.style.display = cur() && !builder && !repick && !calcOpen ? '' : 'none';
   }
   fab.addEventListener('click', () => {
     if (sideInView()) window.scrollTo({ top: 0, behavior: 'smooth' });
