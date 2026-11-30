@@ -484,6 +484,9 @@ a.price-src { color: var(--blue, #2f6fdb); text-decoration: underline dotted; te
 .price-rows { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink); margin-top: 10px; }
 .price-src { font-size: 12px; color: var(--muted); margin: 10px 0 8px; }
 .price-none { margin: 0; font-size: 14px; }
+.fill-warn { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: var(--amber-soft); border: 1px solid var(--amber); font-size: 14px; line-height: 1.45; }
+.fill-warn .btn { margin: 6px 8px 0 0; } .fill-warn span { display: inline-block; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+.pz-empty { margin-top: 30px; padding: 22px 26px; border: 2px dashed #c3cbd6; border-radius: 14px; color: #5d6677; font-size: 15px; line-height: 1.5; } .pz-empty b { color: #1f3a5f; }
 .price-said { margin-top: 10px; padding: 9px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); font-size: 13.5px; line-height: 1.45; }
 .price-said span { display: block; margin-top: 3px; font-weight: 600; }
 .price-said.off { border-color: var(--amber); } .price-said.off span { color: var(--amber); }
@@ -2367,7 +2370,7 @@ SECTIONS.push(
     intro: 'Ask what matters most to them this year first. Then read them the six and tap the ones they pick, most important first: the first one leads their plan.',
     hint: 'Write their words as full statements; they print without the question. Something else, like permits or inspections? Pick Another option at the bottom.',
     ask: ['Which of these costs them the most today?', 'If they could fix one by spring, which would it be?'],
-    fields: [{ key: 'areas', label: 'Pick up to three', type: 'checks', options: PX_AREAS.filter(a => !a.retired).map(a => a.pain), fill: 'Only areas they said matter to them, in their own words. Put the one they spent the most time on, or said costs them the most, first: it leads their plan. If they never ranked them, give your best order and ask in step 1.' },
+    fields: [{ key: 'areas', label: 'Pick up to three', type: 'checks', options: PX_AREAS.filter(a => !a.retired).map(a => a.pain), fill: 'Only areas they said matter to them. Match what they said to the six above wherever one fits, even when they named a form, a task or a tool rather than a problem: ask what the problem behind it is (a form that is too complicated, or that crews rush through, is paperwork getting in the way of planning). Use your own short words only for something none of the six covers. Put the one they spent the most time on, or said costs them the most, first: it leads their plan. If they never ranked them, give your best order and ask in step 1.' },
       { key: 'moment', label: 'What did they say that stuck with you? Their exact words.', type: 'textarea', placeholder: 'The line that shows what this costs them today. It goes on the cover of their plan, in quote marks.', fillMust: true, fill: 'Every call has a line worth quoting. Copy one or two whole sentences a customer said (never FactorLab), word for word: the line that best shows what this costs them today. Pick a line the transcript wrote down correctly. Under 30 words if you can. Exact words only: no fixing or shortening inside the line.' },
       { key: 'momentWhy', label: "What it's about, for someone who wasn't on the call", type: 'text', placeholder: 'e.g. a problem last Friday that four observation cards had flagged, read a day late', help: 'One short line. It prints under the quote, so a boss who reads the plan knows what the issue or problem was.', fillMust: true, fill: 'One short sentence saying what the line is about, so someone who was not on the call understands it: what the issue, problem or "that" was, and when, if said. Only what the transcript says, like "A problem on one of their jobs last Friday that four observation cards had already flagged, but nobody read them until Saturday".' },
       { key: 'momentWho', label: 'Who said it', type: 'text', placeholder: 'e.g. Sam, safety lead', fillMust: true, fill: 'Their first name, and their role if it was said. If the transcript only says "Speaker 1", ask in step 1.' }],
@@ -4938,7 +4941,7 @@ function prospectPages(p, customer) {
     const fit = room => { for (let cap = 620; cap >= 140; cap -= 20) { const r = order.map(s => heard(s, cap)); if (order.reduce((t, s, i) => t + rowH(s, r[i]), 0) <= room) return r; } return null; };
     let hs = tiles.length ? fit(315) : null;
     if (!hs) { tiles.length = 0; tiled.clear(); hs = fit(440) || order.map(s => heard(s, 140)); }   // no room for the numbers: they go back in the rows
-    let b2 = `<div class="pz-sch"><span></span><span>What we heard from you</span><span>What the best teams do</span></div>`
+    let b2 = !order.length ? `<div class="pz-empty"><b>Nothing for this page yet.</b> It compares what they told us about the areas they picked with what the best teams do, so it needs at least one of the six areas in Their top three. Their copy leaves this page out until then.</div>` : `<div class="pz-sch"><span></span><span>What we heard from you</span><span>What the best teams do</span></div>`
       + order.map((s, i) => { const st = status(s.key); return `<div class="pz-scr ${st}"><div><div class="pz-nm">${esc(s.label)}</div><span class="pz-pill ${st}">${SL[st]}</span>${focus[s.key].length ? `<div class="pz-picked">You picked: ${esc(focus[s.key].map(a => a.goal.charAt(0).toLowerCase() + a.goal.slice(1)).join('; '))}</div>` : ''}</div><div class="pz-heard">${hs[i].html}</div><div class="pz-best">${esc(best(s))}</div></div>`; }).join('');
     if (tiles.length) b2 += `<div class="np-l">Your numbers</div><div class="pz-stats pz-own" style="grid-template-columns:repeat(${tiles.length},minmax(0,1fr))">${tiles.map(([v, t]) => `<div class="pz-st"><div class="pz-v">${esc(v)}</div><div class="pz-t">${esc(t)}</div></div>`).join('')}</div>`;
     const head2 = gapA ? gapA.gain : anyStrong ? 'You already have good habits to build on.' : "Here's where you stand.";
@@ -5393,6 +5396,11 @@ function handleClick(e) {
     welcomeAud = a.dataset.v; welcomeAudApply();
     const acc = document.getElementById('w-account'); if (acc && !acc.value) acc.focus();
     return;
+  }
+  if (act === 'fill-tocustomer') {   // the AI says it was a customer's call: Launch, then the starting-point screen, like any prospect who buys
+    const p = cur(); if (!p) return;
+    const st = fillState(p); st.items = null; st.reply = '';
+    setNeed(p, 'launch'); saveSoon(); fadeSwap(() => { repick = true; renderAll(); }); return;
   }
   if (act === 'need') {   // the need buttons set the list behind them, so everything that reads the list works as before
     const f = a.closest('.field'), sel = f && f.querySelector('select.need-sel');
@@ -6985,6 +6993,7 @@ function fillPrompt(p, withTranscript) {
     '',
     'HOW THIS CHAT GOES',
     'The person who pasted this is a FactorLab teammate who was on the call. They may not be technical, so keep every message short and plain, and start each one with where they are (Step 1 of 3, Step 2 of 3, Step 3 of 3).',
+    ...(px ? ['Before anything else, check what kind of call this was. This plan is for a first conversation with a company that is not a FactorLab customer yet. If the call shows they already are one (an agreement signed or sent, a start date, training or user setup being planned), start your first message with: "This sounds like a call with a customer, not a prospect. A customer plan fits it better: in the plan, press Make it a customer plan, then fill it from this call again. Want the code for this prospect plan anyway?" Wait for their answer. If they want it anyway, carry on, and put "kind": "customer" in the code. Otherwise put "kind": "prospect".'] : []),
     'Step 1 of 3, a few quick questions. Read everything first. Then send one short message: "Step 1 of 3: I read the call. I have N quick questions, one at a time, then I\'ll give you the code to paste back into the plan. You can reply skip, or just give me the code, at any time." Then ask Question 1.',
     '- Question 1 is always who was on the call' + (many ? 's' : '') + ': list everyone from the customer\'s side (name and role) and everyone from FactorLab, the way you understood them, and ask them to confirm or fix it. Transcripts often label people "Speaker 1": say who you think each one is.',
     '- Then ask only what would change the plan and that the transcript doesn\'t settle: their top three and which comes first, if they never said; a number whose meaning isn\'t clear (what it counts, each project or all of them); who said the line you\'d quote; a date that may not be a meeting; a name the transcript may have misheard. No more than 5 questions in all, fewer is better.',
@@ -6998,7 +7007,7 @@ function fillPrompt(p, withTranscript) {
     "2. Only the customer's people describe the customer. Anyone from FactorLab (often showing the product or explaining how it works) is never the customer: what they said is never the customer's situation, need or goal. If the customer only reacted to something FactorLab showed, write what they said it would change in their work.",
     "3. Skip any question the call didn't cover. Leave it out completely. The only exception: a question marked \"Always answer\" is never skipped.",
     "4. Use the customer's own words where you can. Keep answers short and plain, the way a superintendent talks.",
-    '5. For every answer, add "quote": the exact words a customer said that back it up (one short line), copied exactly as the transcript has them.',
+    '5. For every answer, add "quote": the exact words a customer said that back it up (one short line), copied exactly as the transcript has them. A quote is one person\'s words from one moment of the call, in order: never join words from different lines or different moments into one quote (even when someone else only said "okay" in between), never skip, add, tidy or reorder words. If no single line backs the answer up, leave "quote" empty and set "sure": false. The plan checks every quote against the transcript word for word.',
     '6. Set "sure": false when it was only implied, unclear, or you are inferring it. Otherwise "sure": true.',
     "7. Write targets as things we'll measure together, starting from a baseline. Don't promise results (like doubling quality) and don't predict incidents or injuries.",
     '8. Every number says what it counts and what it covers: each project or all of them, per week or per month. If the call didn\'t say, ask in step 1, or set "sure": false.',
@@ -7017,7 +7026,8 @@ function fillPrompt(p, withTranscript) {
     '  "answers": [ { "id": "Q1", "answer": "...", "quote": "...", "sure": true } ],',
     '  "followups": [ { "step": "S1", "question": "..." } ],',
     '  "other": [ { "note": "...", "quote": "..." } ],',
-    '  "pricing": { "said": "...", "total": 0, "per": "year", "users": 0, "bi": 0, "impl": 0, "svc": 0, "disc": 0, "who": "...", "quote": "...", "sure": true }',
+    '  "pricing": { "said": "...", "total": 0, "per": "year", "users": 0, "bi": 0, "impl": 0, "svc": 0, "disc": 0, "who": "...", "quote": "...", "sure": true }' + (px ? ',' : ''),
+    ...(px ? ['  "kind": "prospect" or "customer"'] : []),
     '}',
     '"answer" is text, a list like ["...", "..."], or a list of rows like [{ ... }], as each question says.',
     'For Account basics, the "id" is the word before the colon (' + (px ? 'account, csm, context' : 'account, contact, mode, day1, context') + '). In a row, leave out any part the call didn\'t cover.',
@@ -7157,9 +7167,20 @@ function quoteFound(q, tn) {
   const n = fillNorm(q).replace(/\b\d{1,2} \d{2}( \d{2})?\b/g, ' ').replace(/\s+/g, ' ').trim(), w = n.split(' ');
   if (!n || w.length < 4 || tn.includes(n)) return true;
   if (w.length < 8) return false;
-  let hit = 0, tot = 0;
-  for (let i = 0; i + 3 <= w.length; i++) { tot++; if (tn.includes(w.slice(i, i + 3).join(' '))) hit++; }
-  return hit / tot >= 0.85;
+  /* A longer line may have a speaker label or a time in the middle, so 85% of its three-word runs is enough, but
+     they must sit in one stretch of the transcript about as long as the line: words joined from places far apart
+     don't count (Trey, Nov 30: two separate moments joined into one quote). */
+  const tri = [], at = [];
+  for (let i = 0; i + 3 <= w.length; i++) { const t = w.slice(i, i + 3).join(' '); tri.push(t); for (let k = tn.indexOf(t); k >= 0 && at.length < 4000; k = tn.indexOf(t, k + 1)) at.push([k, i]); }
+  at.sort((a, b) => a[0] - b[0]);
+  const span = n.length * 1.3 + 90, need = Math.ceil(tri.length * 0.85), cnt = {};
+  let best = 0, lo = 0, distinct = 0;
+  for (let hi = 0; hi < at.length; hi++) {
+    if (!cnt[at[hi][1]]++) distinct++;
+    while (at[hi][0] - at[lo][0] > span) { if (!--cnt[at[lo][1]]) distinct--; lo++; }
+    if (distinct > best) best = distinct;
+  }
+  return best >= need;
 }
 function fillItems(p, obj) {
   const { steps, qs } = fillQuestions(p), items = [];
@@ -7246,6 +7267,15 @@ function fillItems(p, obj) {
     }
   });
   items.dup = Math.max(0, seen - items.length);
+  items.forEach(it => { if (it.qmiss) it.on = false; });   // a quote the transcript doesn't have: nothing goes in until someone looks (Trey, Nov 30)
+  if (p.meta.template === 'prospect' && /customer/i.test(asText(obj.kind))) items.custCall = true;   // the AI says this was a customer's call
+  /* "Always answer" questions the reply left out (and the plan doesn't have yet): asked for again, never guessed. */
+  const gave = new Set(ans.filter(Boolean).map(a => { const id = String(a.id || '').trim(); return /^q?\s*\d+$/i.test(id) ? 'Q' + id.replace(/\D/g, '') : id.toLowerCase(); }));
+  items.skipped = [];
+  qs.filter(q => q.f && q.f.fillMust && !gave.has(q.id) && !fillCurrent(q, p) && (q.f.key !== 'momentWhy' || gave.has((qs.find(x => x.f && x.f.key === 'moment') || {}).id) || (p.data.pxTop || {}).moment)).forEach(q => {
+    items.skipped.push(q.label);
+    items.push({ key: 'n|' + q.s.key, sec: q.s.key, step: q.s.title, label: 'Your AI skipped this (marked Always answer)', val: q.label, show: q.label, sure: true, on: true, add: true, now: 'Goes in this step\'s notes as something to ask.' });
+  });
   /* Price talk on the call (FactorLab only): the numbers go into Price this deal, and what was said is kept beside
      the sheet's real price, so a rough figure from the call is never what gets sent. */
   const pr = obj.pricing && typeof obj.pricing === 'object' && !Array.isArray(obj.pricing) ? obj.pricing : null;
@@ -7326,10 +7356,12 @@ function fillHtml(p) {
     groups.sort((x, y) => order.indexOf(x.step) - order.indexOf(y.step));
     const on = st.items.filter(x => x.on).length;
     return head + `<div class="fill-review">
+      ${st.items.custCall ? `<div class="fill-warn"><b>Your AI says this was a call with a customer, not a prospect.</b> A customer plan fits it better: their goal, Day 1, owners and milestones. <button class="btn small primary" data-action="fill-tocustomer">Make it a customer plan</button> <span>Their name and logo stay; anything in this prospect plan is kept, set aside. Then fill it from this call again.</span></div>` : ''}
+      ${(st.items.skipped || []).length ? `<div class="fill-warn"><b>Your AI skipped ${st.items.skipped.length} question${st.items.skipped.length === 1 ? '' : 's'} marked Always answer:</b> ${esc(st.items.skipped.join('; '))}. Ask it for ${st.items.skipped.length === 1 ? 'that one' : 'those'}, or they go in the notes as things to ask.</div>` : ''}
       <div class="fill-bar"><b>${st.items.length} new answer${st.items.length === 1 ? '' : 's'} found${st.items.dup ? `, plus ${st.items.dup} already in the plan` : ''}.</b> Untick anything that's wrong. Answers marked “Check with them” also go in that step's notes, so you can confirm them.${(st.paste || '').trim() || st.docs.length ? ' Every quote was checked against the transcript.' : ' Quotes weren\'t checked: the transcript isn\'t on this page.'}
         <span class="fill-bar-act"><button class="qs-more" data-action="fill-tick" data-on="1">Tick all</button><button class="qs-more" data-action="fill-tick" data-on="">Untick all</button></span></div>
       ${st.items.length ? groups.map(g => `<div class="fill-group"><div class="fill-step">${esc(g.step)}</div>${g.list.map(([it, i]) => `<label class="fill-item ${it.on ? 'on' : ''}"><input type="checkbox" data-fill-item="${i}" ${it.on ? 'checked' : ''}>
-        <span class="fill-body"><span class="fill-q">${esc(it.label)}${it.sure ? '' : '<span class="fill-flag">Check with them</span>'}${it.qmiss ? `<span class="fill-flag warn">${it.momentMiss ? 'Not their exact words: not found in the transcript' : 'Quote not found in the transcript'}</span>` : ''}${it.addOn ? '<span class="fill-flag add">Adds this step</span>' : ''}</span>
+        <span class="fill-body"><span class="fill-q">${esc(it.label)}${it.sure ? '' : '<span class="fill-flag">Check with them</span>'}${it.qmiss ? `<span class="fill-flag warn">${it.momentMiss ? 'Not their exact words: not found in the transcript' : 'Quote not found in the transcript: tick it only if the answer is right'}</span>` : ''}${it.addOn ? '<span class="fill-flag add">Adds this step</span>' : ''}</span>
         <span class="fill-a">${esc(it.show)}</span>
         ${it.now ? `<span class="fill-now">${it.add ? esc(it.now) : 'Now: ' + esc(it.now) + (it.on ? '' : '. Tick to replace it.')}</span>` : ''}
         ${it.quote ? (/^confirmed/i.test(it.quote) ? '<span class="fill-quote">You confirmed this in your AI chat</span>' : `<span class="fill-quote">“${esc(it.quote)}”</span>`) : ''}</span></label>`).join('')}</div>`).join('') : '<p class="empty-note">Nothing new in the reply. Everything it found is already in the plan.</p>'}
