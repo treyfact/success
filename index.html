@@ -484,6 +484,12 @@ a.price-src { color: var(--blue, #2f6fdb); text-decoration: underline dotted; te
 .price-rows { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink); margin-top: 10px; }
 .price-src { font-size: 12px; color: var(--muted); margin: 10px 0 8px; }
 .price-none { margin: 0; font-size: 14px; }
+.price-said { margin-top: 10px; padding: 9px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); font-size: 13.5px; line-height: 1.45; }
+.price-said span { display: block; margin-top: 3px; font-weight: 600; }
+.price-said.off { border-color: var(--amber); } .price-said.off span { color: var(--amber); }
+.price-said.ok span { color: var(--green, #2e7d4f); }
+.price-said i { font-style: normal; font-size: 11.5px; color: var(--amber); margin-left: 4px; }
+.price-said .qs-more { margin-left: 8px; font-size: 12px; }
 /* Calculator page */
 .calc-btn { color: var(--amber); border-color: var(--amber); background: var(--amber-soft); font-weight: 600; }
 .calc-btn:hover, .calc-btn.on { background: var(--amber); color: #fff; border-color: var(--amber); }
@@ -3819,6 +3825,7 @@ function calcOutHtml() {
         <div><dt>Implementation</dt><dd>${esc(calcMoney(r.setup))}</dd></div>
       </dl>
       ${none ? `<p class="price-none">${esc(r.tier || 'No price')} for ${esc(sh.users)} users: the calculator has no tier for that many.</p>` : ''}
+      ${calcPlan() ? priceSaidHtml(calcPlan(), calcBusy ? null : r) : ''}
     </section>
     <section class="calc-card${calcBusy ? ' busy' : ''}"><h3>Discount authority</h3>
       <table class="calc-tbl"><thead><tr><th></th>${(sh.authHead || []).map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
@@ -3903,7 +3910,7 @@ const priceMsg = e => String(e.message || e).replace(/Couldn't reach HubSpot\. T
 function calcPlan() { return calcOpen && cur() ? cur() : null; }
 function priceKeep(p, i, out) {   // the plan's copy of the answer: everything but the sheet's tables
   const o = Object.assign({}, out); delete o.sheet;
-  p.meta.quote = { in: Object.assign({}, i), ran: Object.assign({}, i), out: o, at: new Date().toISOString() }; saveSoon();
+  p.meta.quote = Object.assign({}, p.meta.quote, { in: Object.assign({}, i), ran: Object.assign({}, i), out: o, at: new Date().toISOString() }); saveSoon();   // keeps what was said on the call
 }
 async function calcRun() {
   if (!calcCan()) return;
@@ -4005,9 +4012,23 @@ function priceIns(p) {
   const q = p.meta.quote || {}, i = Object.assign({}, q.in || {});
   const num = (sec, f) => { const n = String(((p.data[sec] || {})[f]) || '').match(/\d[\d,]*/); return n ? n[0].replace(/,/g, '') : null; };
   if (i.users == null && p.meta.template === 'prospect' && num('pxWho', 'leaders')) i.users = num('pxWho', 'leaders');   // their crew leaders, to start from
+  if (i.users == null && p.meta.template !== 'prospect' && num('economics', 'crews')) i.users = num('economics', 'crews');   // crews at peak, to start from
   const rd = p.meta.template === 'prospect' ? num('pxToday', 'readers') : num('owners', 'readers');
   if (i.bi == null && rd) i.bi = rd;   // who reads the plans or reports, to start from
   return i;
+}
+/* What was said about price on the call (from Fill from a call), beside the sheet's price for the numbers in
+   the box, so the difference is seen before anything is sent. FactorLab only. */
+function priceSaidHtml(p, r) {
+  const s = (p.meta.quote || {}).said; if (!s) return '';
+  const real = r && typeof r.total === 'number' ? (s.per === 'month' ? r.monthly : r.total) : null;
+  let cmp = '', cls = '';
+  if (typeof s.total === 'number' && real != null) {
+    const d = real - s.total;
+    if (Math.abs(d) < 0.5) { cmp = 'The sheet agrees.'; cls = 'ok'; }
+    else { cmp = `The sheet's price is ${money(real)} a ${s.per}, ${money(Math.abs(d))} ${d > 0 ? 'more' : 'less'}. Send the sheet's price.`; cls = 'off'; }
+  }
+  return `<div class="price-said ${cls}"><b>Said on the call:</b> ${esc(s.text || money(s.total) + ' a ' + s.per)}${s.who ? ' (' + esc(s.who) + ')' : ''}${s.sure === false ? ' <i>Check with them</i>' : ''}${cmp ? `<span>${esc(cmp)}</span>` : ''}<button class="qs-more" data-action="price-said-clear">Clear</button></div>`;
 }
 function priceBoxHtml(p) {
   const q = p.meta.quote || {}, i = priceIns(p), r = q.out, live = authHere(), px = p.meta.template === 'prospect';
@@ -4028,7 +4049,7 @@ function priceBoxHtml(p) {
       ${!px && r.total != null && !stale ? `<button class="btn small" data-action="price-put">Put in Account economics</button>` : ''}</div>` : '';
   return `<div class="field price-box"><div class="field-label">Price this deal <span class="price-tag">FactorLab only</span></div>
     <div class="help">Runs the shared pricing calculator's own formulas. Nothing is changed in the sheet, and nothing here reaches their plan.</div>
-    <div class="price-ins">${ins}</div>${act}<div id="priceRes">${priceUi.err ? `<div class="fill-err">${esc(priceUi.err)}</div>` : ''}${res}</div></div>`;
+    <div class="price-ins">${ins}</div>${act}<div id="priceRes">${priceUi.err ? `<div class="fill-err">${esc(priceUi.err)}</div>` : ''}${res}${priceSaidHtml(p, stale ? null : r)}</div></div>`;
 }
 var priceSeq = 0, priceTimer = 0;
 async function priceRun(p) {   // the plan's box, worked out a moment after typing stops: the same sums as the Calculator page
@@ -5426,6 +5447,7 @@ function handleClick(e) {
   if (act === 'price-src') { e.preventDefault(); if (cur()) priceJump(cur(), a.dataset.k); return; }
   if (act === 'price-run') { if (cur()) priceRun(cur()); return; }
   if (act === 'price-put') { if (cur()) pricePut(cur()); return; }
+  if (act === 'price-said-clear') { const p = cur(); if (p && p.meta.quote) { p.meta.quote = Object.assign({}, p.meta.quote); delete p.meta.quote.said; saveSoon(); if (calcOpen) calcPaint(); else renderWork(); } return; }
   if (act === 'doc-undo') { if (!confirm('Put back the original words on every page?')) return; cur().meta.docEdits = {}; saveSoon(); renderShare(); openPresent(true); return; }
   if (act === 'present-theirs') { document.getElementById('customerView').checked = true; openPresent(); return; }   // from Finish: what they'll receive
   if (!p) return;
@@ -6799,6 +6821,7 @@ function hubspotSummary(p) {
   L.push(['Needs this year: ' + modeOf(m).label, m.csm && (m.template === 'prospect' ? 'Call: ' : 'CSM: ') + m.csm, m.backup && 'Backup: ' + m.backup, m.day1 && 'Day 1: ' + fmtDate(m.day1)].filter(Boolean).join(' | '));
   const goal = (has('goal') && d('goal').words) || (has('fcObjective') && d('fcObjective').objective);
   if (goal) L.push('', 'Goal: ' + goal);
+  const qs = (m.quote || {}).said; if (qs) L.push('Said on the call about price: ' + (qs.text || money(qs.total) + ' a ' + qs.per) + (qs.who ? ' (' + qs.who + ')' : ''));
   const qo = (m.quote || {}).out; if (qo && qo.total != null) L.push('Priced: ' + qo.tier + ', ' + ((m.quote.ran || {}).users) + ' users, ' + money(qo.total) + ' a year (shared calculator, ' + fmtDate((qo.read || '').slice(0, 10)) + ')');
   if (m.template === 'prospect') {
     const w = d('pxWho'), t = d('pxToday'), nx = d('pxNext');
@@ -6982,17 +7005,19 @@ function fillPrompt(p, withTranscript) {
     "9. Automatic transcripts mishear words (like \"pre-test\" for pre-task, or a company's name spelled wrong). Fix misheard words in answers. A quote can't be changed, so quote a line the transcript got right.",
     '10. Only put a date where it was agreed for that exact thing. A start date or go-live is not a follow-up meeting.',
     '11. Write every answer so it makes sense on its own to someone who never saw the question: a full statement, never just "Yes", "Both" or "Not yet". Answers print without their questions. Write them as plain statements about their work ("Cards are reviewed every Saturday"), not "They said..." or "They\'d...". Never refer to something shown or mentioned on the call ("the summary", "the five bullets", "that report") without saying what it is.',
-    '12. Anything important that fits no question goes in "other". So does anything that must never reach the customer\'s plan: doubts about a person, internal politics, pricing, contract terms, other vendors. Keep those out of the answers.',
+    '12. Anything important that fits no question goes in "other". So does anything that must never reach the customer\'s plan: doubts about a person, internal politics, contract terms, other vendors. Keep those out of the answers. Price goes in "pricing" (rule 17), never in an answer.',
     '13. Questions the teammate should still ask the customer go in "followups", with the step they belong to.',
     '14. Never write placeholders like "Not discussed", "Unknown" or "N/A". Leave the question or the part of a row out instead.',
     '15. A quote that points at something it doesn\'t name ("an issue", "that problem", "it") means nothing to a boss who wasn\'t on the call. Wherever you give exact words or their goal in their words, fill the "what it\'s about" part beside them in one short sentence from the transcript. When you can choose, pick a line that makes sense on its own.',
     '16. Before you send the code, re-read each answer against the transcript and your chat, and take out anything you can\'t back up.',
+    '17. PRICING (FactorLab only: it never reaches the customer). Listen closely for any talk of price, even a rough figure worked out on the spot, and for the numbers a price is built on. Put it all in "pricing": "said" is what was said about price, in a short plain sentence (the figure and what it covered); "total" is that figure as a number and "per" is "year" or "month"; then only the numbers someone actually said: "users" (the people who run crews and fill in plans, like foremen and crew leaders), "bi" (people who only read the reports and dashboards), "impl" (implementation hours), "svc" (service hours a year) and "disc" (a discount, as a percent); "who" is who said the figure, and "quote" their exact words. A rough figure is fine: FactorLab checks it against the real price sheet. If a number\'s meaning isn\'t clear (users or crews, a year or a month, all sites or one), ask in step 1 or set "sure": false. If nobody talked about price or those numbers, leave "pricing" out.',
     '',
     'THE CODE IN STEP 3, IN THIS SHAPE',
     '{',
     '  "answers": [ { "id": "Q1", "answer": "...", "quote": "...", "sure": true } ],',
     '  "followups": [ { "step": "S1", "question": "..." } ],',
-    '  "other": [ { "note": "...", "quote": "..." } ]',
+    '  "other": [ { "note": "...", "quote": "..." } ],',
+    '  "pricing": { "said": "...", "total": 0, "per": "year", "users": 0, "bi": 0, "impl": 0, "svc": 0, "disc": 0, "who": "...", "quote": "...", "sure": true }',
     '}',
     '"answer" is text, a list like ["...", "..."], or a list of rows like [{ ... }], as each question says.',
     'For Account basics, the "id" is the word before the colon (' + (px ? 'account, csm, context' : 'account, contact, mode, day1, context') + '). In a row, leave out any part the call didn\'t cover.',
@@ -7221,6 +7246,19 @@ function fillItems(p, obj) {
     }
   });
   items.dup = Math.max(0, seen - items.length);
+  /* Price talk on the call (FactorLab only): the numbers go into Price this deal, and what was said is kept beside
+     the sheet's real price, so a rough figure from the call is never what gets sent. */
+  const pr = obj.pricing && typeof obj.pricing === 'object' && !Array.isArray(obj.pricing) ? obj.pricing : null;
+  if (pr) {
+    const step = 'Price this deal (FactorLab only)', base = { quote: asText(pr.quote), sure: pr.sure !== false && pr.sure !== 'false', on: true, step, add: true };
+    if (tn && base.quote && !/^confirmed/i.test(base.quote) && !quoteFound(base.quote, tn)) base.qmiss = true;
+    const numOf = v => { const m = String(v == null ? '' : v).replace(/[,$]/g, '').match(/\d+(\.\d+)?/); return m ? Number(m[0]) : null; };
+    const ins = {}, now = priceIns(p), shown = o => PRICE_IN.filter(([k]) => o[k] != null && String(o[k]).trim() !== '').map(([k, l]) => l + ': ' + o[k]).join(' · ');
+    PRICE_IN.forEach(([k]) => { const n = numOf(pr[k]); if (n != null && (k !== 'users' || n >= 1) && (k !== 'disc' || n <= 100)) ins[k] = String(n); });
+    if (Object.keys(ins).some(k => String(now[k] == null ? '' : now[k]) !== ins[k])) items.push(Object.assign({}, base, { key: 'q|in', label: 'The numbers to price it with', val: ins, show: shown(ins), now: shown(now) ? 'Now: ' + shown(now) : '' }));
+    const said = asText(pr.said), total = numOf(pr.total), per = /month/i.test(asText(pr.per)) ? 'month' : 'year', who = asText(pr.who), old = (p.meta.quote || {}).said;
+    if ((said || total != null) && !(old && same(old.text, said) && old.total === total)) items.push(Object.assign({}, base, { key: 'q|said', label: 'What was said about price on the call', val: { text: said, total, per, who }, show: (said || money(total) + ' a ' + per) + (who ? ' (' + who + ')' : ''), now: 'Kept beside the real price from the sheet, in Price this deal and on the Calculator page. It never reaches their plan.' }));
+  }
   (Array.isArray(obj.followups) ? obj.followups : []).forEach(fu => {
     const st = stepOf(fu && fu.step), q = asText(fu && (fu.question || fu.q || fu)); if (!q) return;
     const key = st ? st.s.key : 'misc';
@@ -7241,6 +7279,12 @@ function fillApply(p, items) {
     if (it.sec && it.addOn) addSections(p, [it.sec]);
     if (it.key === 'misc' || it.key === 'n|misc') { miscOf(p).items.push({ id: uid(), q: it.key === 'misc' ? 'From the call' : 'Still to find out', a: it.val + (it.quote ? '\n"' + it.quote + '"' : ''), at: '' }); sorted++; return; }
     const [t, a, b] = it.key.split('|');
+    if (t === 'q') {   // Price this deal: the numbers, and what was said on the call
+      const q = p.meta.quote = Object.assign({}, p.meta.quote || {});
+      if (a === 'in') q.in = Object.assign(priceIns(p), it.val);
+      else q.said = Object.assign({}, it.val, { quote: it.quote || '', sure: it.sure, at: new Date().toISOString().slice(0, 10) });
+      return;
+    }
     if (t === 'm') {
       if (a === 'mode') { if (MODES[it.val]) setNeed(p, it.val); else { setNeed(p, 'other'); p.meta.modeOther = it.val; } }
       else if (a === 'context') p.meta.context = p.meta.context ? p.meta.context.replace(/\s+$/, '') + '\n\nFrom the call: ' + it.val : it.val;
@@ -7277,7 +7321,7 @@ function fillHtml(p) {
     <p class="sec-intro">For a call you had without the plan open, or several. Your own AI (ChatGPT, Claude, Gemini or Copilot) reads the transcript, checks a few things with you, then answers this plan's questions. You check every answer before it goes in. Nothing is sent from this page, and the transcript isn't saved.</p>
     ${answered && missing ? `<p class="fill-gap">This plan already has answers, so your AI is told what's there and fills the gaps. Another call coming? <button class="qs-more" data-action="fill-missing">Copy what's still missing</button> to bring with you.</p>` : ''}`;
   if (st.items) {
-    const order = ['Account basics'].concat(fillQuestions(p).steps.map(x => x.s.title), ['Notes to sort']), groups = [];
+    const order = ['Account basics'].concat(fillQuestions(p).steps.map(x => x.s.title), ['Price this deal (FactorLab only)', 'Notes to sort']), groups = [];
     st.items.forEach((it, i) => { let g = groups.find(x => x.step === it.step); if (!g) groups.push(g = { step: it.step, list: [] }); g.list.push([it, i]); });
     groups.sort((x, y) => order.indexOf(x.step) - order.indexOf(y.step));
     const on = st.items.filter(x => x.on).length;
