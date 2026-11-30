@@ -4,6 +4,7 @@
 //   searchCompanies, getCompany, companyDeals, searchContacts, getOwner
 // plus one setup-only read (listFields, to pick which money fields to show),
 // plus one Slack post (slack). It never creates, changes or deletes anything in HubSpot.
+// Plus one read of FactorLab's shared pricing calculator (price): see "Price this deal" below.
 //
 // Safety:
 // - The HubSpot key is read from the Supabase secret HUBSPOT_SECRET_KEY. It is never
@@ -11,6 +12,10 @@
 // - Every request must come from someone signed in with a @factorlab.com Google account.
 // - Only requests from the live tool's web address are answered.
 // - It stores nothing, and it never logs customer data (only an action name and a status).
+// - The pricing robot's key is read from the Supabase secret GOOGLE_SA_KEY, the same way. The robot is a
+//   Viewer on the calculator and asks Google for read-only access, so it can't change the sheet.
+
+import { HyperFormula } from "npm:hyperformula@2.7.1";
 
 const ALLOWED_ORIGINS = ["https://treyfact.github.io"];
 const HUBSPOT = "https://api.hubapi.com";
@@ -65,6 +70,70 @@ const digits = (v: unknown) => /^\d{1,20}$/.test(String(v || "")) ? String(v) : 
 const words = (v: unknown, max = 80) => String(v || "").trim().slice(0, max);
 const pick = (o: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.map(k => [k, o?.[k] ?? ""]));
 
+/* ---------- Price this deal (Trey, Nov 30, 2026) ----------
+   Runs the shared calculator's own formulas without touching the sheet: it reads both tabs (the formulas and
+   the prices, as Viewer), loads them into a spreadsheet engine in memory, types the rep's numbers into that
+   copy, reads the answers and throws the copy away. Prices and formulas are read live (kept 5 minutes), so a
+   change in the sheet shows up here on its own. Cells are found by their labels, not their addresses, and
+   every read first re-runs the sheet as it stands and compares with Google's own answers: if the engine and
+   Google ever disagree, or a label is missing, it says so instead of giving a number. */
+const PRICE_SHEET = "1V8XsM0tcuym6nZGYLHUZqmqR04yiJsa9saZUA-RxyCQ";   // FactorLab's shared calculator (only factorlab.com can open it)
+const PRICE_TABS = ["Calculator", "Template"];
+const PRICE_HOW = "https://www.googleapis.com/auth/spreadsheets.readonly";
+let gToken: { value: string; until: number } | null = null;
+let priceBook: { at: number; read: string; tabs: Record<string, unknown[][]>; seen: Record<string, unknown[][]> } | null = null;
+
+const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const b64urlText = (t: string) => b64url(new TextEncoder().encode(t));
+// The robot signs a short note with its key, and Google trades it for a one-hour, read-only pass.
+async function googleToken(): Promise<string> {
+  if (gToken && gToken.until > Date.now() + 60000) return gToken.value;
+  const raw = Deno.env.get("GOOGLE_SA_KEY"); if (!raw) throw new Error("pricing: Pricing isn't set up yet.");
+  let sa: { client_email: string; private_key: string; token_uri?: string };
+  try { sa = JSON.parse(raw); } catch { throw new Error("pricing: Pricing isn't set up yet."); }
+  const now = Math.floor(Date.now() / 1000), aud = sa.token_uri || "https://oauth2.googleapis.com/token";
+  const unsigned = b64urlText(JSON.stringify({ alg: "RS256", typ: "JWT" })) + "." + b64urlText(JSON.stringify({ iss: sa.client_email, scope: PRICE_HOW, aud, iat: now, exp: now + 3600 }));
+  const der = Uint8Array.from(atob(sa.private_key.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned)));
+  const r = await fetch(aud, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: unsigned + "." + b64url(sig) }) });
+  if (!r.ok) throw new Error("pricing: Google didn't let the pricing robot in (" + r.status + ").");
+  const j = await r.json();
+  gToken = { value: j.access_token, until: Date.now() + (Number(j.expires_in) || 3600) * 1000 };
+  return gToken.value;
+}
+// Both tabs as grids: what each cell holds (a number, words or a formula) and what Google shows in it now.
+async function readPriceBook() {
+  if (priceBook && Date.now() - priceBook.at < 5 * 60 * 1000) return priceBook;
+  const token = await googleToken();
+  const q = PRICE_TABS.map(t => "ranges=" + encodeURIComponent(t + "!A1:Z80")).join("&");
+  const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${PRICE_SHEET}?includeGridData=true&${q}&fields=sheets(properties(title),data(startRow,startColumn,rowData(values(userEnteredValue,effectiveValue))))`,
+    { headers: { Authorization: "Bearer " + token } });
+  if (!r.ok) throw new Error("pricing: Couldn't read the calculator (" + r.status + "). Open it and price by hand.");
+  const j = await r.json(), tabs: Record<string, unknown[][]> = {}, seen: Record<string, unknown[][]> = {};
+  for (const sh of j.sheets || []) {
+    const title = sh.properties.title, rows = (sh.data?.[0]?.rowData || []) as any[];
+    tabs[title] = rows.map(row => (row.values || []).map((c: any) => {
+      const u = c.userEnteredValue || {};
+      return u.formulaValue ?? u.numberValue ?? u.stringValue ?? u.boolValue ?? null;
+    }));
+    seen[title] = rows.map(row => (row.values || []).map((c: any) => {
+      const e = c.effectiveValue || {};
+      return e.numberValue ?? e.stringValue ?? e.boolValue ?? (e.errorValue ? "#ERROR" : null);
+    }));
+  }
+  if (!PRICE_TABS.every(t => tabs[t])) throw new Error("pricing: The calculator's tabs have changed. Open it and price by hand.");
+  priceBook = { at: Date.now(), read: new Date().toISOString(), tabs, seen };
+  return priceBook;
+}
+function priceEngine(tabs: Record<string, unknown[][]>) {
+  const width = Math.max(...Object.values(tabs).flatMap(g => g.map(r => r.length)), 1);
+  const sheets = Object.fromEntries(Object.entries(tabs).map(([t, g]) => [t, g.map(r => Array.from({ length: width }, (_, i) => r[i] ?? null))]));
+  return HyperFormula.buildFromSheets(sheets as any, { licenseKey: "gpl-v3", useArrayArithmetic: true });
+}
+const near = (a: unknown, b: unknown) => typeof a === "number" && typeof b === "number" ? Math.abs(a - b) <= Math.max(0.01, Math.abs(b) * 1e-9) : String(a ?? "") === String(b ?? "");
+
 const ACTIONS: Record<string, (b: Record<string, unknown>) => Promise<unknown>> = {
   // 1. Search companies by name, for the Account name dropdown.
   async searchCompanies(b) {
@@ -112,6 +181,47 @@ const ACTIONS: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     const r = await hs(`/crm/v3/properties/${obj}`);
     return { results: (r.results || []).map((p: any) => ({ name: p.name, label: p.label, type: p.type })) };
   },
+  // Price this deal: the shared calculator's own answer for these numbers. Reads only; the sheet never changes.
+  async price(b) {
+    const num = (v: unknown, lo: number, hi: number) => { const n = Number(v ?? 0); if (!Number.isFinite(n) || n < lo || n > hi) throw new Error("pricing: Check the numbers you typed."); return n; };
+    const ins = { users: num(b.users, 1, 1e7), bi: num(b.bi, 0, 1e7), impl: num(b.impl, 0, 1e5), svc: num(b.svc, 0, 1e5), disc: num(b.disc, 0, 100) / 100 };
+    const book = await readPriceBook(), calc = book.tabs.Calculator, hf = priceEngine(book.tabs), sid = hf.getSheetId("Calculator")!;
+    // 1. The self-check: the sheet as it stands must come out the same here as in Google.
+    for (let r = 0; r < calc.length; r++) for (let c = 0; c < calc[r].length; c++) {
+      if (typeof calc[r][c] !== "string" || !String(calc[r][c]).startsWith("=")) continue;
+      const want = book.seen.Calculator[r]?.[c], got = hf.getCellValue({ sheet: sid, row: r, col: c });
+      if (want === "#ERROR" || (typeof got === "object" && got !== null && want == null)) continue;
+      if (!near(got, want)) throw new Error("pricing: The calculator uses something this tool can't run yet. Open it and price by hand.");
+    }
+    // 2. Find the boxes by their labels: the cell just right of each label.
+    const find = (re: RegExp, formula: boolean | null) => {
+      for (let r = 0; r < calc.length; r++) for (let c = 0; c + 1 < (calc[r] || []).length; c++) {
+        if (typeof calc[r][c] !== "string" || !re.test(String(calc[r][c]).trim())) continue;
+        const v = calc[r][c + 1], isF = typeof v === "string" && v.startsWith("=");
+        if (formula === null || isF === formula) return { row: r, col: c + 1, label: String(calc[r][c]).trim().replace(/:$/, "") };
+      }
+      throw new Error("pricing: The calculator's layout has changed. Open it and price by hand.");
+    };
+    const at = {
+      users: find(/^users$/i, false), bi: find(/^bi users$/i, false), impl: find(/^implementation hours$/i, false),
+      svc: find(/^service hours \(annual\)$/i, false), disc: find(/^applied discount:?$/i, false),
+      tier: find(/^tier$/i, true), perUser: find(/^user\/month$/i, true), base: find(/^base$/i, true),
+      total: find(/^total annual$/i, true), monthly: find(/^total monthly$/i, true), setup: find(/^implementation$/i, true),
+      hours: find(/^service hours \(annual\)$/i, true),
+    };
+    // The discount limits: every "... Max (N%)" line, whoever's name it carries.
+    const caps: { row: number; col: number; label: string }[] = [];
+    for (let r = 0; r < calc.length; r++) for (let c = 0; c + 1 < (calc[r] || []).length; c++)
+      if (typeof calc[r][c] === "string" && /max \(\d+%\)$/i.test(String(calc[r][c]).trim())) caps.push({ row: r, col: c + 1, label: String(calc[r][c]).trim() });
+    // 3. Type their numbers into the copy in memory, then read the answers.
+    for (const k of ["users", "bi", "impl", "svc", "disc"] as const) hf.setCellContents({ sheet: sid, row: at[k].row, col: at[k].col }, [[ins[k]]]);
+    const get = (k: keyof typeof at) => { const v = hf.getCellValue({ sheet: sid, row: at[k].row, col: at[k].col }); return typeof v === "object" && v !== null ? null : v; };
+    const limits = caps.map(x => { const v = hf.getCellValue({ sheet: sid, row: x.row, col: x.col }); return { label: x.label, annual: typeof v === "number" ? v : null }; });
+    const out = { read: book.read, tier: get("tier"), perUser: get("perUser"), base: get("base"), total: get("total"), monthly: get("monthly"),
+      setup: get("setup"), hours: get("hours"), limits, discLabel: at.disc.label };
+    hf.destroy();
+    return out;
+  },
   // Slack: account name, who built it and the HubSpot link. Never money. Skipped until the webhook secret exists.
   async slack(b) {
     const hook = Deno.env.get("SLACK_WEBHOOK_URL"); if (!hook) return { skipped: true };
@@ -141,7 +251,8 @@ Deno.serve(async (req) => {
     return reply(origin, 200, await action(body));
   } catch (e) {
     const m = String((e as Error).message || "");
-    console.log(String(body.action), m.startsWith("hubspot ") ? m : "failed");   // action and status only
+    console.log(String(body.action), m.startsWith("hubspot ") ? m : m.startsWith("pricing: ") ? "pricing" : "failed");   // action and status only
+    if (m.startsWith("pricing: ")) return reply(origin, 502, { error: m.slice(9) });
     return reply(origin, 502, { error: m === "not set up" ? "HubSpot isn't set up yet" : m.startsWith("hubspot 403") ? "HubSpot said no (missing permission)" : "HubSpot didn't answer. Type it in by hand." });
   }
 });

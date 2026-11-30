@@ -450,6 +450,21 @@ body.slides .doc-page.on { display: flex; }
 .slide-bar .slide-full { position: absolute; right: 16px; font-size: 14px; padding: 0 14px; height: 34px; }
 .slide-count { font-size: 15px; min-width: 112px; text-align: center; letter-spacing: .02em; }
 @media (max-width: 560px) { .slide-bar .slide-full { display: none; } }
+.price-box { border: 1.5px dashed var(--line); border-radius: 12px; padding: 14px 16px; margin-top: 18px; }
+.price-tag { font-family: 'FL Body', sans-serif; text-transform: none; letter-spacing: 0; font-size: 11px; color: var(--muted); background: var(--soft); border-radius: 20px; padding: 2px 8px; margin-left: 6px; }
+.price-ins { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 10px 0; }
+.price-in span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.price-in input { width: 100%; }
+.price-act { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.price-note { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+.price-out { margin-top: 12px; background: var(--soft); border-radius: 10px; padding: 12px 14px; }
+.price-out.stale .price-head, .price-out.stale .price-rows { opacity: .45; }
+.price-head { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.price-head span { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.price-head b { font-size: 20px; color: var(--ink); }
+.price-rows { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink); margin-top: 10px; }
+.price-src { font-size: 12px; color: var(--muted); margin: 10px 0 8px; }
+.price-none { margin: 0; font-size: 14px; }
 .present { display: none; position: fixed; inset: 0; background: var(--surface); z-index: 50; overflow-y: auto; }
 .present.show { display: block; }
 .present-bar { position: sticky; top: 0; display: flex; flex-wrap: wrap; row-gap: 8px; gap: 10px; align-items: center; padding: 10px 24px; background: var(--surface); border-bottom: 1px solid var(--line); z-index: 2; }
@@ -3583,9 +3598,61 @@ function sectionHtml(p, s) {
       html += `<details class="more-details" data-fold="${k}" ${foldOpen[k] ? 'open' : ''}><summary>More on this step <span>${fold.length} more question${fold.length > 1 ? 's' : ''}${filled ? ' · ' + filled + ' filled in' : ''}</span></summary>${fold.map(f => fieldHtml(s, f, d)).join('')}</details>`;
     }
   }
+  if (s.key === 'economics' || (s.key === 'pxNext' && p.meta.template === 'prospect')) html += priceBoxHtml(p);
   html += `<div class="notes field"><label>Notes and open questions</label><div class="help">What you still need to find out, and who might know.</div><textarea data-note="${s.key}">${esc(p.notes[s.key] || '')}</textarea></div>`;
   html += footHtml(p);
   return html;
+}
+/* ---------- Price this deal (Trey, Nov 30, 2026) ----------
+   The shared pricing calculator's own formulas, run by the helper (action "price"): it reads the sheet as a
+   Viewer and works the numbers out in memory, so the sheet never changes and no price is ever in this page's
+   code. Signed in on the live page only. The inputs and the last answer are kept in the plan (meta.quote),
+   for FactorLab only: nothing here reaches their pages. */
+const PRICE_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1V8XsM0tcuym6nZGYLHUZqmqR04yiJsa9saZUA-RxyCQ';
+const PRICE_IN = [['users', 'Users'], ['bi', 'BI users'], ['impl', 'Implementation hours'], ['svc', 'Service hours (annual)'], ['disc', 'Discount %']];
+var priceUi = { busy: false, err: '' };   // this window only
+const money = v => typeof v === 'number' ? '$' + v.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: Number.isInteger(Math.round(v * 100) / 100) ? 0 : 2 }) : String(v == null ? '' : v);
+function priceIns(p) {
+  const q = p.meta.quote || {}, i = Object.assign({}, q.in || {});
+  if (i.users == null && p.meta.template === 'prospect') { const n = String(((p.data.pxWho || {}).leaders) || '').match(/\d[\d,]*/); if (n) i.users = n[0].replace(/,/g, ''); }   // their crew leaders, to start from
+  return i;
+}
+function priceBoxHtml(p) {
+  const q = p.meta.quote || {}, i = priceIns(p), r = q.out, live = authHere(), px = p.meta.template === 'prospect';
+  const ins = PRICE_IN.map(([k, l]) => `<label class="price-in"><span>${esc(l)}</span><input type="number" min="0" step="${k === 'disc' ? '0.5' : '1'}" data-price="${k}" value="${esc(i[k] == null ? '' : i[k])}" placeholder="0"></label>`).join('');
+  const act = !live ? `<p class="price-note">Pricing runs on the live page when you're signed in. <a href="${PRICE_SHEET_URL}" target="_blank" rel="noopener">Open the calculator</a></p>`
+    : !auth ? `<p class="price-note"><button class="btn small primary" data-cmd="signin">Sign in with Google</button> to price it from the shared calculator.</p>`
+    : `<div class="price-act"><button class="btn primary" data-action="price-run" ${priceUi.busy ? 'disabled' : ''}>${priceUi.busy ? 'Working it out...' : 'Price it'}</button><a class="qs-more" href="${PRICE_SHEET_URL}" target="_blank" rel="noopener">Open the calculator</a></div>`;
+  const stale = r && JSON.stringify(q.in || {}) !== JSON.stringify(q.ran || {});
+  const res = r ? `<div class="price-out${stale ? ' stale' : ''}">
+      ${r.total == null ? `<p class="price-none">${esc(r.tier || 'No price for these numbers')}. The calculator has no tier for ${esc((q.ran || {}).users || '')} users.</p>` : `
+      <div class="price-head"><div><span>Tier</span><b>${esc(r.tier)}</b></div><div><span>Per user, per month</span><b>${esc(money(r.perUser))}</b></div><div><span>Total a year</span><b>${esc(money(r.total))}</b></div><div><span>Total a month</span><b>${esc(money(r.monthly))}</b></div></div>
+      <div class="price-rows"><span>Base a year: ${esc(money(r.base))}</span><span>Implementation: ${esc(money(r.setup))}</span>${r.hours ? `<span>Service hours: ${esc(r.hours)}</span>` : ''}${(r.limits || []).filter(x => x.annual != null).map(x => `<span>${esc(x.label)}: ${esc(money(x.annual))} a year</span>`).join('')}</div>`}
+      <p class="price-src">From the shared calculator, read ${esc(fmtDate((r.read || '').slice(0, 10)))}. An estimate: discount approvals still apply.${stale ? ' <b>The numbers above changed: press Price it again.</b>' : ''}</p>
+      ${!px && r.total != null && !stale ? `<button class="btn small" data-action="price-put">Put in Account economics</button>` : ''}</div>` : '';
+  return `<div class="field price-box"><div class="field-label">Price this deal <span class="price-tag">FactorLab only</span></div>
+    <div class="help">Runs the shared pricing calculator's own formulas. Nothing is changed in the sheet, and nothing here reaches their plan.</div>
+    <div class="price-ins">${ins}</div>${act}${priceUi.err ? `<div class="fill-err">${esc(priceUi.err)}</div>` : ''}${res}</div>`;
+}
+async function priceRun(p) {
+  const i = priceIns(p), n = k => { const v = String(i[k] == null ? '' : i[k]).trim(); return v === '' ? 0 : Number(v); };
+  if (!(n('users') >= 1)) { priceUi.err = 'Type how many users first.'; renderWork(); return; }
+  priceUi = { busy: true, err: '' }; renderWork();
+  try {
+    const ran = { users: n('users'), bi: n('bi'), impl: n('impl'), svc: n('svc'), disc: n('disc') };
+    const out = await hsCall('price', ran);
+    p.meta.quote = { in: Object.assign({}, i), ran: Object.assign({}, i), out, at: new Date().toISOString() };
+    priceUi = { busy: false, err: '' }; saveSoon();
+  } catch (e) { priceUi = { busy: false, err: String(e.message || e).replace(/Couldn't reach HubSpot\. Type it in by hand\./, "Couldn't reach the pricing helper. Open the calculator instead.").replace(/HubSpot didn't answer\. Type it in by hand\./, "The pricing helper didn't answer. Open the calculator instead.") }; }
+  if (cur() === p) renderWork();
+}
+function pricePut(p) {   // the annual total into Account economics, said plainly; FactorLab only
+  const r = (p.meta.quote || {}).out; if (!r || r.total == null) return;
+  const e = p.data.economics || (p.data.economics = {}), ran = p.meta.quote.ran || {};
+  e.arr = money(r.total) + ' a year (' + r.tier + ', ' + ran.users + ' users, from the calculator)';
+  if (Number(ran.svc) > 0) e.hours = ran.svc + ' service hours a year';
+  if (!e.pricing) e.pricing = 'Users';
+  saveSoon(); renderAll(); showToast('Put in Account economics.');
 }
 
 function customHtml(p, c) {
@@ -4765,6 +4832,7 @@ function handleInput(e) {
   const t = e.target, p = cur();
   if (!p) return;
   if (t.dataset.fillDoc != null && t.dataset.k) { const st = fillState(p), d = st.docs[+t.dataset.fillDoc]; if (d) { d[t.dataset.k] = t.value; if (t.dataset.k === 'kind' && e.type === 'change') renderWork(); const b = document.querySelector('#work [data-action=fill-copy]'); if (b) b.disabled = !((st.paste || '').trim() || st.docs.some(x => (x.text || '').trim())); } return; }
+  if (t.dataset.price) { const q = p.meta.quote = Object.assign({}, p.meta.quote || {}); q.in = Object.assign(priceIns(p), { [t.dataset.price]: t.value }); saveSoon(); const o = document.querySelector('#work .price-out'); if (o && JSON.stringify(q.in) !== JSON.stringify(q.ran || {})) { o.classList.add('stale'); const b = o.querySelector('[data-action=price-put]'); if (b) b.remove(); } return; }
   if (t.dataset.fill) { fillState(p)[t.dataset.fill] = t.value; if (t.dataset.fill === 'paste') { const b = document.querySelector('#work [data-action=fill-copy]'); if (b) b.disabled = !(t.value.trim() || fill.docs.length); } return; }
   if (t.dataset.fillItem != null) { if (e.type === 'change') { fill.items[+t.dataset.fillItem].on = t.checked; renderWork(); } return; }
   if (t.dataset.agree) {
@@ -4941,6 +5009,8 @@ function handleClick(e) {
     return;
   }
   if (act === 'present') { openPresent(); return; }
+  if (act === 'price-run') { if (cur()) priceRun(cur()); return; }
+  if (act === 'price-put') { if (cur()) pricePut(cur()); return; }
   if (act === 'doc-undo') { if (!confirm('Put back the original words on every page?')) return; cur().meta.docEdits = {}; saveSoon(); renderShare(); openPresent(true); return; }
   if (act === 'present-theirs') { document.getElementById('customerView').checked = true; openPresent(); return; }   // from Finish: what they'll receive
   if (!p) return;
@@ -6239,6 +6309,7 @@ function hubspotSummary(p) {
   L.push(['Needs this year: ' + modeOf(m).label, m.csm && (m.template === 'prospect' ? 'Call: ' : 'CSM: ') + m.csm, m.backup && 'Backup: ' + m.backup, m.day1 && 'Day 1: ' + fmtDate(m.day1)].filter(Boolean).join(' | '));
   const goal = (has('goal') && d('goal').words) || (has('fcObjective') && d('fcObjective').objective);
   if (goal) L.push('', 'Goal: ' + goal);
+  const qo = (m.quote || {}).out; if (qo && qo.total != null) L.push('Priced: ' + qo.tier + ', ' + ((m.quote.ran || {}).users) + ' users, ' + money(qo.total) + ' a year (shared calculator, ' + fmtDate((qo.read || '').slice(0, 10)) + ')');
   if (m.template === 'prospect') {
     const w = d('pxWho'), t = d('pxToday'), nx = d('pxNext');
     L.push('', 'Discovery call: complimentary 2027 plan');
