@@ -1170,6 +1170,7 @@ table.grid td .other-box { margin-top: 4px; }
   <div class="present-bar">
     <b>Plan view</b>
     <label class="toggle-row"><input type="checkbox" id="customerView"> Customer view (hides FactorLab-only)</label>
+    <label class="toggle-row" title="Adds a last page with the price for this plan's numbers, from the shared calculator."><input type="checkbox" id="includePricing"> Include pricing</label>
     <div class="spacer"></div>
     <button class="btn" id="presentSlides" title="Their plan as slides, one page at a time, in a window to share on screen.">Present</button>
     <button class="btn" id="editWords" title="Change the words on any page. Your changes save with the plan.">Edit the words</button>
@@ -3912,7 +3913,9 @@ const priceMsg = e => String(e.message || e).replace(/Couldn't reach HubSpot\. T
    and every answer is saved in the plan, so the box on Account economics or The follow-up meeting shows it. */
 function calcPlan() { return calcOpen && cur() ? cur() : null; }
 function priceKeep(p, i, out) {   // the plan's copy of the answer: everything but the sheet's tables
-  const o = Object.assign({}, out); delete o.sheet;
+  const o = Object.assign({}, out);
+  try { if (out.sheet && out.total != null) { o.lines = calcLines(out, i); o.note = (out.sheet.notes || []).map(x => String(x).replace(/^\*+\s*/, '')).find(x => /smartpath/i.test(x) && out.tier === 'SmartPath') || ''; } } catch (e) {}   // the lines for the plan's pricing page
+  delete o.sheet;
   p.meta.quote = Object.assign({}, p.meta.quote, { in: Object.assign({}, i), ran: Object.assign({}, i), out: o, at: new Date().toISOString() }); saveSoon();   // keeps what was said on the call
 }
 async function calcRun() {
@@ -3946,8 +3949,9 @@ function calcPdfWhy() {
   return miss.length ? 'Add ' + miss.join(' and ') + ' first.' : '';
 }
 function calcPdfSync() { const b = document.getElementById('calcPdf'); if (!b) return; const why = calcPdfWhy(); b.classList.toggle('wait', !!why); b.title = why || 'Print or save a one-page pricing PDF for them'; }
-function calcLines() {
-  const r = calcOut, sh = r.sheet || {}, i = calcIns(), num = k => { const v = Number(String(i[k] == null ? '' : i[k]).trim() || 0); return isFinite(v) ? v : 0; };
+function calcLines(r, i) {   // the Calculator's answer by default; any answer with its sheet and the numbers it was for
+  r = r || calcOut; i = i || calcIns();
+  const sh = r.sheet || {}, num = k => { const v = Number(String(i[k] == null ? '' : i[k]).trim() || 0); return isFinite(v) ? v : 0; };
   const users = num('users'), disc = num('disc'), bi = num('bi'), impl = num('impl'), svc = num('svc'), rate = typeof sh.rate === 'number' ? sh.rate : null;
   const t = sh.table, col = t ? t.head.indexOf(r.tier) : -1, biRow = t && t.rows.find(x => /^bi user/i.test(x.label || '')), biP = biRow && col >= 0 ? biRow.cells[col] : null;
   const L = [{ label: (r.tier || '') + ': ' + users.toLocaleString('en-US') + ' users', detail: money(r.perUser) + ' per user, per month', amt: r.base }];
@@ -4531,7 +4535,25 @@ document.addEventListener('paste', e => {                              // a copi
 function docPage(p, customer, title, body) {
   return { title, body };
 }
+/* Include pricing (Trey, Nov 30, 2026): a last page with the price for the plan's numbers as they stand, ticked in
+   the plan view (meta.priceOnPlan). It shows wherever the plan's pages do (plan view, Customer window, both PDFs).
+   Only a price worked out for the plan's current numbers prints; their copy leaves the page out until there is one. */
+function pricePageOf(p, customer, n) {
+  if (!p.meta.priceOnPlan) return null;
+  const q = p.meta.quote || {}, r = q.out, ready = r && r.total != null && Array.isArray(r.lines) && JSON.stringify(q.in || {}) === JSON.stringify(q.ran || {});
+  if (!ready) return customer ? null : npPage(n, 'Pricing', 'The price isn\'t ready yet.', '', `<div class="pz-empty"><b>Nothing to print yet.</b> ${r && r.total == null ? 'The calculator has no tier for that many users.' : 'Open Price this deal or the Calculator to work out the price for this plan\'s numbers. Their copy leaves this page out until then.'}</div>`);
+  const ran = q.ran || {}, users = Number(ran.users) || 0, neg = v => v < 0 ? '-' + money(-v) : money(v);
+  const lines = r.lines.map(x => `<tr><td><b>${esc(x.label)}</b>${x.detail ? `<span>${esc(x.detail)}</span>` : ''}</td><td>${x.text ? esc(x.text) : esc(neg(x.amt))}</td></tr>`).join('');
+  const body = `<div class="cp-grid">
+      <div><div class="cp-lab">What's in the price</div><table class="cp-lines"><tbody>${lines}</tbody><tfoot><tr><td><b>Total a year</b></td><td>${esc(money(r.total))}</td></tr></tfoot></table>
+        ${r.note ? `<p class="cp-note">${esc(r.note)}</p>` : ''}</div>
+      <div class="cp-total"><div class="np-lab">Total a year</div><div class="cp-big">${esc(money(r.total))}</div>
+        <div class="cp-row"><span>Total a month</span><b>${esc(money(r.monthly))}</b></div>
+        <div class="cp-row"><span>Per user, per month</span><b>${esc(money(r.perUser))}</b></div></div></div>`;
+  return npPage(n, 'Pricing', esc(r.tier + ' plan for ' + users.toLocaleString('en-US') + ' users'), 'Pricing as of ' + fmtDate(String(q.at || r.read || '').slice(0, 10)) + '.', body, true);
+}
 function docWrap(p, customer, pages) {
+  const pp = pricePageOf(p, customer, pages.length + 1); if (pp) pages = pages.concat(pp);
   const m = p.meta, logo = docLogo(), n = pages.length;
   const their = m.logo ? `<img class="doc-their" alt="${esc(m.account || 'Their logo')}" src="${esc(m.logo)}" style="${logoBox(m.logoRatio)}"><span class="doc-logo-sep"></span>` : '';
   const foot = customer ? '' : 'FactorLab internal' + (m.csm ? ' · ' + esc(m.csm) : '') + ' · Updated ' + esc(fmtDate((m.updated || '').slice(0, 10)));   // the customer copy carries just page numbers
@@ -5613,6 +5635,7 @@ function exportPdf(customer) {
 
 function openPresent(keep) {
   const p = cur(); if (!p) return;
+  const ip = document.getElementById('includePricing'); if (ip) ip.checked = !!p.meta.priceOnPlan;
   const box = document.getElementById('present'), y = box.scrollTop, body = document.getElementById('presentBody'), n = Object.keys(p.meta.docEdits || {}).length;
   body.innerHTML = (docEditing ? `<div class="edit-banner"><b>Editing the words.</b> Click any line on a page and change it. Your changes save with the plan and show in the PDF and the Customer window. Clear a line to put the original back.${n ? ` <button class="qs-more" data-action="doc-undo">Undo all ${n} edit${n === 1 ? '' : 's'}</button>` : ''}</div>` : '') + presentHtml(p, document.getElementById('customerView').checked);
   body.classList.toggle('editing', docEditing);
@@ -5666,6 +5689,16 @@ document.getElementById('calcBtn').addEventListener('click', () => openCalc(!cal
 document.getElementById('closePresent').addEventListener('click', () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); docEditing = false; document.getElementById('present').classList.remove('show'); });
 document.getElementById('hsFromPlan').addEventListener('click', () => { if (!cur()) return; document.getElementById('present').classList.remove('show'); go('hssave'); });
 document.getElementById('customerView').addEventListener('change', openPresent);
+document.getElementById('includePricing').addEventListener('change', async e => {
+  const p = cur(); if (!p) return;
+  p.meta.priceOnPlan = e.target.checked; saveSoon();
+  const q = p.meta.quote || {}, need = !q.out || !Array.isArray(q.out.lines) || JSON.stringify(q.in || {}) !== JSON.stringify(q.ran || {});
+  if (e.target.checked && need) {
+    if (!authHere() || !calcCan()) showToast("Sign in with Google to price it. The page shows once there's a price.");
+    else { openPresent(true); await priceRun(p); }
+  }
+  openPresent(true);
+});
 document.getElementById('printBtn').addEventListener('click', printPlan);
 window.addEventListener('afterprint', () => { document.title = APP_TITLE; });
 document.querySelector('.side-tabs').addEventListener('click', e => { const t = e.target.closest('.side-tab'); if (t) { sideTab = t.dataset.tab; renderSide(); } });
