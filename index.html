@@ -530,6 +530,12 @@ body.calc-open .work { width: 100%; max-width: 1080px; margin: 0 auto; }
 .calc-for .logo-pick input { width: 100%; min-width: 0; }
 .calc-for .field > label { font-size: 12px; color: var(--muted); font-weight: 400; }
 .calc-pdf.wait { opacity: .55; }
+.calc-from-h { margin-top: 10px !important; padding-top: 14px; border-top: 1px solid var(--line); }
+.calc-for .logo-search { margin-top: -4px; }
+.cp-who { display: flex; gap: 56px; margin-top: 12px; }
+.cp-who > div { min-width: 0; }
+.cp-who b { display: block; font-size: 17px; font-weight: 600; color: #1c2433; margin-top: 2px; }
+.cp-who span { display: block; font-size: 14px; color: #5d6677; margin-top: 2px; }
 .calc-print { display: none; }
 .cp-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 34px; margin-top: 10px; align-items: start; }
 .cp-lab { font-family: 'FL Condensed', 'Arial Narrow', sans-serif; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; font-size: 12.5px; color: #1d7d84; margin-bottom: 4px; }
@@ -3752,14 +3758,23 @@ var calcOpen = false, calcOut = null, calcBusy = false, calcErr = '', calcTimer 
 const PRICE_UNOFFICIAL = /mavros/i;
 /* Who the pricing PDF is for (Trey, Nov 30, 2026): company and their name are needed before it prints.
    Kept in this browser only (spb.calcFor), with their logo, never in a plan. */
-const CALC_FOR = [['company', 'Company', 1], ['name', 'Their name', 1], ['title', 'Their title', 0], ['by', 'Prepared by', 0]];
+const CALC_FOR = [['company', 'Company', 1], ['name', 'Their name', 1], ['title', 'Their title', 0]];
+/* Who it's from (Trey, Nov 30, 2026): filled from the Google sign-in when signed in, a blank to type in when not. */
+const CALC_FROM = [['by', 'Your name', 1], ['byEmail', 'Your email', 0]];
 function calcFor() { try { return JSON.parse(localStorage.getItem('spb.calcFor') || 'null') || {}; } catch (e) { return {}; } }
+function authName() { try { const t = auth && auth.access_token, b = t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'), j = JSON.parse(decodeURIComponent(escape(atob(b + '==='.slice((b.length + 3) % 4))))), u = j.user_metadata || {}; return String(u.full_name || u.name || '').trim(); } catch (e) { return ''; } }
+function calcForGet() {   // what's saved, with who it's from filled from the sign-in until it's typed over
+  const f = calcFor();
+  if (f.by == null) f.by = authName();
+  if (f.byEmail == null) f.byEmail = auth && auth.email || '';
+  return f;
+}
 function calcForSave(f) { try { localStorage.setItem('spb.calcFor', JSON.stringify(f)); } catch (e) {} }
 const CALC_IN = [['users', 'Users', 1], ['bi', 'BI users', 1], ['impl', 'Implementation hours', 1], ['svc', 'Service hours (annual)', 1], ['disc', 'Applied discount %', 0.5]];
 function calcIns() { try { return JSON.parse(localStorage.getItem('spb.calc') || 'null') || { users: 20, bi: 0, impl: 0, svc: 0, disc: 0 }; } catch (e) { return { users: 20, bi: 0, impl: 0, svc: 0, disc: 0 }; } }
 function calcSave(i) { try { localStorage.setItem('spb.calc', JSON.stringify(i)); } catch (e) {} }
 function calcHtml() {
-  const i = calcIns(), live = authHere(), fr = calcFor();
+  const i = calcIns(), live = authHere(), fr = calcForGet();
   const gate = !live ? `<p class="price-note">The calculator runs on the live page when you're signed in. <a href="${PRICE_SHEET_URL}" target="_blank" rel="noopener">Open the sheet</a></p>`
     : !auth ? `<p class="price-note"><button class="btn small primary" data-cmd="signin">Sign in with Google</button> to run the shared calculator.</p>` : '';
   return `<div class="calc">
@@ -3770,9 +3785,11 @@ function calcHtml() {
     <div class="calc-grid">
       <div class="calc-left">
       <section class="calc-card calc-ins"><h3>What you're pricing</h3>${CALC_IN.map(([k, l, st]) => `<label class="price-in"><span>${esc(l)}</span><input type="number" min="0" step="${st}" data-calc="${k}" value="${esc(i[k] == null ? '' : i[k])}" placeholder="0"></label>`).join('')}</section>
-      <section class="calc-card calc-ins calc-for"><h3>Who it's for</h3><p class="calc-for-help">For the PDF. Company and their name are needed to print it.</p>
-        ${CALC_FOR.map(([k, l, req]) => `<label class="price-in" data-for="${k}"><span>${esc(l)}${req ? ' <i>Needed</i>' : ''}</span><input type="text" data-calcfor="${k}" value="${esc(fr[k] || '')}"${k === 'by' && auth && auth.email ? ` placeholder="${esc(auth.email)}"` : ''}></label>`).join('')}
-        ${logoFieldHtml(fr.logo ? { src: fr.logo, ratio: fr.logoRatio } : null, 'calc')}</section>
+      <section class="calc-card calc-ins calc-for"><h3>Who it's for</h3><p class="calc-for-help">For the PDF. The ones marked Needed have to be filled in to print it.</p>
+        ${CALC_FOR.map(([k, l, req]) => `<label class="price-in" data-for="${k}"><span>${esc(l)}${req ? ' <i>Needed</i>' : ''}</span><input type="text" data-calcfor="${k}" value="${esc(fr[k] || '')}"${k === 'company' ? ' autocomplete="off"' : ''}></label>${k === 'company' ? `<a class="logo-search" id="c-logoSearch" target="_blank" rel="noopener" ${String(fr.company || '').trim() ? `href="${esc(logoSearchUrl(fr.company))}"` : 'hidden'}>(Get Company's Logo)</a>` : ''}`).join('')}
+        ${logoFieldHtml(fr.logo ? { src: fr.logo, ratio: fr.logoRatio } : null, 'calc')}
+        <h3 class="calc-from-h">Who it's from</h3><p class="calc-for-help">${auth && authHere() ? 'Filled in from your Google sign-in. Change it if it should come from someone else.' : 'Sign in with Google to fill this in for you, or type it.'}</p>
+        ${CALC_FROM.map(([k, l, req]) => `<label class="price-in" data-for="${k}"><span>${esc(l)}${req ? ' <i>Needed</i>' : ''}</span><input type="text"${k === 'byEmail' ? ' inputmode="email"' : ''} data-calcfor="${k}" value="${esc(fr[k] || '')}"></label>`).join('')}</section>
       </div>
       <div id="calcOut" class="calc-outs"></div>
     </div></div>`;
@@ -3822,12 +3839,12 @@ async function calcRun() {
    internal. Every number is the calculator's own answer; the lines under the total are checked to add up to
    the sheet's total, and if they ever don't, only the total prints. */
 function calcPdfWhy() {
-  const r = calcOut, f = calcFor();
+  const r = calcOut, f = calcForGet();
   if (!authHere() || !auth) return 'Sign in on the live page to price it first.';
   if (calcErr) return 'The calculator has no answer for these numbers yet.';
   if (!r || calcBusy || calcRan !== JSON.stringify(calcIns())) return 'Still working out the price.';
   if (r.total == null) return 'The calculator has no tier for that many users.';
-  const miss = CALC_FOR.filter(([k, l, req]) => req && !String(f[k] || '').trim()).map(([k, l]) => l.toLowerCase());
+  const miss = CALC_FOR.concat(CALC_FROM).filter(([k, l, req]) => req && !String(f[k] || '').trim()).map(([k, l]) => l.toLowerCase());
   return miss.length ? 'Add ' + miss.join(' and ') + ' first.' : '';
 }
 function calcPdfSync() { const b = document.getElementById('calcPdf'); if (!b) return; const why = calcPdfWhy(); b.classList.toggle('wait', !!why); b.title = why || 'Print or save a one-page pricing PDF for them'; }
@@ -3848,8 +3865,8 @@ function calcLines() {
   return Math.abs(sum - r.total) < 0.01 ? L : [{ label: (r.tier || '') + ': ' + users.toLocaleString('en-US') + ' users', amt: r.total }];
 }
 function calcPrintHtml() {
-  const r = calcOut, sh = r.sheet || {}, f = calcFor(), logo = docLogo(), today = fmtDate(new Date().toISOString().slice(0, 10));
-  const users = Number(calcIns().users) || 0, by = String(f.by || '').trim();
+  const r = calcOut, sh = r.sheet || {}, f = calcForGet(), logo = docLogo(), today = fmtDate(new Date().toISOString().slice(0, 10));
+  const users = Number(calcIns().users) || 0, tr = k => String(f[k] || '').trim();
   const their = f.logo ? `<img class="doc-their" alt="${esc(f.company || 'Their logo')}" src="${esc(f.logo)}" style="${logoBox(f.logoRatio)}"><span class="doc-logo-sep"></span>` : '';
   const neg = v => v < 0 ? '-' + money(-v) : money(v);
   const lines = calcLines().map(x => `<tr><td><b>${esc(x.label)}</b>${x.detail ? `<span>${esc(x.detail)}</span>` : ''}</td><td>${x.text ? esc(x.text) : esc(neg(x.amt))}</td></tr>`).join('');
@@ -3857,7 +3874,8 @@ function calcPrintHtml() {
   return `<div class="doc"><div class="doc-pages"><section class="doc-page">
     <header class="doc-head"><div><div class="doc-eyebrow">SmartTagIt pricing</div><div class="doc-account">${esc(f.company || '')}</div></div><div class="doc-logos">${their}${logo ? `<img class="doc-logo" alt="FactorLab" src="${logo}">` : ''}</div></header>
     <div class="np-top"><div class="np-kicker">Your pricing · ${esc(today)}</div><h2 class="np-head big">${esc(r.tier)} plan for ${esc(users.toLocaleString('en-US'))} users</h2>
-      <p class="np-sub">Prepared for ${esc(String(f.name || '').trim())}${String(f.title || '').trim() ? ', ' + esc(String(f.title).trim()) : ''}.${by ? ' Prepared by ' + esc(by) + '.' : ''}</p></div>
+      <div class="cp-who"><div><div class="cp-lab">Prepared for</div><b>${esc(tr('name'))}</b><span>${esc([tr('title'), tr('company')].filter(Boolean).join(', '))}</span></div>
+        <div><div class="cp-lab">From</div><b>${esc(tr('by'))}</b><span>${esc(['FactorLab', tr('byEmail')].filter(Boolean).join(' · '))}</span></div></div></div>
     <div class="doc-body"><div class="cp-grid">
       <div><div class="cp-lab">What's in the price</div><table class="cp-lines"><tbody>${lines}</tbody>
         <tfoot><tr><td><b>Total a year</b></td><td>${esc(money(r.total))}</td></tr></tfoot></table>
@@ -3871,15 +3889,15 @@ function calcPrintHtml() {
 async function calcPrint() {
   const why = calcPdfWhy();
   if (why) {
-    const f = calcFor(); let first = null;
-    CALC_FOR.forEach(([k, l, req]) => { const box = document.querySelector(`.calc-for [data-for="${k}"]`); if (box && req && !String(f[k] || '').trim()) { box.classList.add('need'); first = first || box.querySelector('input'); } });
+    const f = calcForGet(); let first = null;
+    CALC_FOR.concat(CALC_FROM).forEach(([k, l, req]) => { const box = document.querySelector(`.calc-for [data-for="${k}"]`); if (box && req && !String(f[k] || '').trim()) { box.classList.add('need'); first = first || box.querySelector('input'); } });
     if (first) first.focus();
     showToast(why); return;
   }
   let el = document.getElementById('calcPrint'); if (!el) { el = document.createElement('div'); el.id = 'calcPrint'; el.className = 'calc-print'; document.body.appendChild(el); }
   el.innerHTML = calcPrintHtml();
   await Promise.all([...el.querySelectorAll('img')].map(im => im.decode ? im.decode().catch(() => {}) : null));
-  const f = calcFor();
+  const f = calcForGet();
   document.title = (f.company || 'Pricing').trim() + ' SmartTagIt pricing ' + new Date().toISOString().slice(0, 10);
   document.body.classList.add('calc-printing');
   setTimeout(() => window.print(), 50);
@@ -5120,7 +5138,7 @@ function go(sec) {
 function handleInput(e) {
   const t = e.target, p = cur();
   if (t.dataset && t.dataset.calc) { const i = calcIns(); i[t.dataset.calc] = t.value; calcSave(i); calcPdfSync(); calcSoon(); return; }
-  if (t.dataset && t.dataset.calcfor) { const fr = calcFor(); fr[t.dataset.calcfor] = t.value; calcForSave(fr); const b = t.closest('.price-in'); if (b && t.value.trim()) b.classList.remove('need'); calcPdfSync(); return; }
+  if (t.dataset && t.dataset.calcfor) { const fr = calcFor(); fr[t.dataset.calcfor] = t.value; calcForSave(fr); if (t.dataset.calcfor === 'company') logoSearchSync(t, document.getElementById('c-logoSearch')); const b = t.closest('.price-in'); if (b && t.value.trim()) b.classList.remove('need'); calcPdfSync(); return; }
   if (!p) return;
   if (t.dataset.fillDoc != null && t.dataset.k) { const st = fillState(p), d = st.docs[+t.dataset.fillDoc]; if (d) { d[t.dataset.k] = t.value; if (t.dataset.k === 'kind' && e.type === 'change') renderWork(); const b = document.querySelector('#work [data-action=fill-copy]'); if (b) b.disabled = !((st.paste || '').trim() || st.docs.some(x => (x.text || '').trim())); } return; }
   if (t.dataset.price) { const q = p.meta.quote = Object.assign({}, p.meta.quote || {}); q.in = Object.assign(priceIns(p), { [t.dataset.price]: t.value }); saveSoon(); const o = document.querySelector('#work .price-out'); if (o && JSON.stringify(q.in) !== JSON.stringify(q.ran || {})) { o.classList.add('stale'); const b = o.querySelector('[data-action=price-put]'); if (b) b.remove(); } return; }
