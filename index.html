@@ -507,6 +507,19 @@ body.calc-open .work { width: 100%; max-width: 1080px; margin: 0 auto; }
 .calc-outs { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .calc-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; transition: opacity .15s; }
 .calc-card.busy { opacity: .55; }
+.menu-list button.quiet { color: var(--faint); font-size: 12px; }
+.usage .calc-card { margin-bottom: 16px; }
+.calc-big.usage-big { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.usage-big b { font-size: 30px; }
+.usage-note { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.usage-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.usage-tbl td { text-align: right; }
+.usage-tbl tbody th small { display: block; font-size: 11.5px; color: var(--faint); }
+.usage-list td, .usage-list th { text-align: left !important; white-space: normal; }
+.usage-list td:first-child { white-space: nowrap; }
+.usage-tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--amber-soft); color: var(--amber); margin-left: 4px; }
+.usage-sw { font-size: 13px; color: var(--muted); }
+@media (max-width: 760px) { .calc-big.usage-big { grid-template-columns: repeat(2, minmax(0, 1fr)); } .usage-grid { grid-template-columns: minmax(0, 1fr); } }
 .calc-card h3 { font-family: 'FL Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; letter-spacing: .03em; font-size: 15px; color: var(--muted); margin: 0 0 10px; }
 .calc-ins { display: flex; flex-direction: column; gap: 10px; position: sticky; top: calc(var(--topbar) + 12px); }
 .calc-wait { color: var(--muted); font-size: 14px; }
@@ -1141,6 +1154,7 @@ table.grid td .other-box { margin-top: 4px; }
       <hr>
       <button data-cmd="export">Export this plan (file)</button>
       <button data-cmd="import">Import a plan file</button>
+      <button data-cmd="usage" class="quiet">Usage</button>
       <hr>
       <button data-cmd="delete" class="danger">Delete this plan</button>
     </div>
@@ -2917,6 +2931,8 @@ function loadAll() {
   let back = null; try { back = sessionStorage.getItem('spb.back'); sessionStorage.removeItem('spb.back'); } catch (e) {}
   currentId = back && plans[back] ? back : null;
   if (back === '__calc') calcOpen = true;   // signed in from the Calculator: straight back to it
+  usageOpen = back === '__usage' || /^#usage\b/.test(location.hash);   // the usage page has its own address
+  if (usageOpen) { currentId = null; try { history.replaceState(null, '', location.pathname + location.search + '#usage'); } catch (e) {} }
   if (currentId) currentSec = resumeStep(plans[currentId]);
 }
 /* Pick up where you left off (Keith, Nov 9 2026: "I don't want to start over when I talk to them next week").
@@ -3029,6 +3045,8 @@ function newPlan(meta) {
     custom: [],
     notes: {}
   };
+  if (welcomePractice) plans[id].meta.practice = true;
+  welcomePractice = false;
   if (welcomeLogo && !plans[id].meta.logo) { plans[id].meta.logo = welcomeLogo.src; plans[id].meta.logoRatio = welcomeLogo.ratio || 0; }
   welcomeLogo = null; logoMsg.welcome = '';
   if (welcomeHs) { const np = plans[id]; np.meta.hubspot = welcomeHs; welcomeHs = null; setTimeout(() => hsFillCompany(np), 0); }
@@ -3037,6 +3055,7 @@ function newPlan(meta) {
   currentId = id;
   currentSec = welcomeCall === 'done' ? 'fill' : 'basics'; welcomeCall = 'now';
   saveNow();
+  usageLog(plans[id], 'started');
   return plans[id];
 }
 
@@ -3265,7 +3284,8 @@ function updateBackFab() {
 }
 function renderWorkInner() {
   const work = document.getElementById('work');
-  document.body.classList.toggle('calc-open', calcOpen); const cb = document.getElementById('calcBtn'); if (cb) cb.classList.toggle('on', calcOpen);
+  document.body.classList.toggle('calc-open', !!(calcOpen || usageOpen)); const cb = document.getElementById('calcBtn'); if (cb) cb.classList.toggle('on', calcOpen);
+  if (usageOpen) { work.innerHTML = usageHtml(); return; }
   if (calcOpen) { if (!work.querySelector('.calc')) { work.innerHTML = calcHtml(); calcPaint(); } return; }
   if (builder && (!builder.forPlan || builder.forPlan === currentId)) { work.innerHTML = builderHtml(); return; }
   const p = cur();
@@ -3304,6 +3324,7 @@ function mobileJumpHtml(p) {
 /* Start a success plan: first, who you're talking to (Gretchen looked for Prospecting up front). A prospect
    gets a short discovery conversation; a customer gets the full plan. The rest of the screen appears after. */
 var welcomeAud = '';   // 'prospect' | 'customer' | '' until picked (this window only)
+var welcomePractice = false;   // the Practice run box on the welcome screen, this window only
 var welcomeCall = 'now';   // 'now' | 'done': a call that already happened opens Fill from a call right after the plan is created
 const WCALL_HELP = { now: "You'll go through the steps one at a time.", done: "After Create plan you'll go straight to Fill from a call, where the transcript fills in the answers." };
 var welcomeTab = 'new';   // 'new' or 'old' (Continue an old one), this window only
@@ -3335,6 +3356,7 @@ function welcomeHtml() {
       <div class="field" id="w-rolloutWrap"><label for="w-rollout">How big is the rollout?</label><select id="w-rollout"><option value="first">Start with first crews: one project or a few crews</option><option value="full">Full rollout: every project, region and audience</option><option value="na" hidden>N/A: not a customer yet</option></select></div>
       <div class="field"><label>Are you on the call now, or did it already happen?</label><div class="seg"><button class="btn ${welcomeCall === 'done' ? '' : 'on'}" data-action="wcall" data-v="now">On the call now</button><button class="btn ${welcomeCall === 'done' ? 'on' : ''}" data-action="wcall" data-v="done">It already happened</button></div><div class="help" id="w-callHelp" style="margin-top:6px">${WCALL_HELP[welcomeCall === 'done' ? 'done' : 'now']}</div></div>
       <details class="more-details" ${welcomeLogo ? 'open' : ''}><summary>Their logo <span>optional</span></summary>${logoFieldHtml(welcomeLogo, 'welcome')}</details>
+      <div class="field"><label class="check ${welcomePractice ? 'on' : ''}" style="display:inline-flex"><input type="checkbox" id="w-practice" ${welcomePractice ? 'checked' : ''}> Practice run (not counted)</label><div class="help" style="margin-top:4px">Tick this for a test or training plan, so it stays out of the usage counts.</div></div>
       <div class="actions"><button class="btn primary" data-action="create">Create plan</button></div>
     </div>
     ${foot}
@@ -3620,7 +3642,7 @@ function modeFieldHtml(m) {
 var basicsMoreOpen = false;   // this window only
 function basicsHtml(p) {
   const m = p.meta, px = m.template === 'prospect';
-  const moreFilled = [m.logo, m.csm, !px && m.backup, m.context, m.sources, m.verified, !px && !m.flow && m.tier && m.tier !== 'starter'].filter(Boolean).length;
+  const moreFilled = [m.logo, m.csm, !px && m.backup, m.context, m.sources, m.verified, m.practice, !px && !m.flow && m.tier && m.tier !== 'starter'].filter(Boolean).length;
   const more = `
     ${logoFieldHtml(m.logo ? { src: m.logo, ratio: m.logoRatio } : null, 'plan')}
     ${px ? `<div class="field"><label>Who ran the call</label><input type="text" data-meta="csm" value="${esc(m.csm)}"></div>`
@@ -3631,7 +3653,8 @@ function basicsHtml(p) {
     ${!px && !m.flow ? `<div class="field"><label>Plan size</label><select data-meta="tier">${Object.entries(TIERS).map(([k, t]) => `<option value="${k}" ${k === m.tier ? 'selected' : ''}>${t.label}</option>`).join('')}</select><div class="help" style="margin-top:4px">${esc(TIERS[m.tier].help)} A bigger size adds its usual sections; a smaller one takes back the empty ones.</div></div>` : ''}
     <div class="field"><label>What you know so far</label><div class="help">Notes from calls, emails, the handover. Rough is fine.</div><textarea data-meta="context" style="min-height:120px">${esc(m.context)}</textarea></div>
     <div class="field"><label>Where it came from</label><input type="text" data-meta="sources" value="${esc(m.sources)}" placeholder="e.g. Oct 29 planning call, handover from Justin"></div>
-    <div class="field"><label class="check ${m.verified ? 'on' : ''}" style="display:inline-flex"><input type="checkbox" data-meta="verified" ${m.verified ? 'checked' : ''}> Every number here is confirmed. No placeholders and no unverified marketing figures.</label></div>`;
+    <div class="field"><label class="check ${m.verified ? 'on' : ''}" style="display:inline-flex"><input type="checkbox" data-meta="verified" ${m.verified ? 'checked' : ''}> Every number here is confirmed. No placeholders and no unverified marketing figures.</label></div>
+    <div class="field"><label class="check ${m.practice ? 'on' : ''}" style="display:inline-flex"><input type="checkbox" data-meta="practice" ${m.practice ? 'checked' : ''}> Practice run (not counted)</label><div class="help" style="margin-top:4px">For a test or training plan, so it stays out of the usage counts.</div></div>`;
   if (px) return pxBasicsHtml(p, more, moreFilled);
   return `<div class="sec-branch">Start here</div>
   <div class="sec-head"><h2>Account basics</h2></div>
@@ -4007,7 +4030,7 @@ async function calcPrint() {
 window.addEventListener('afterprint', () => document.body.classList.remove('calc-printing'));
 function calcSoon() { clearTimeout(calcTimer); calcTimer = setTimeout(calcRun, 350); }
 function openCalc(on) {
-  calcOpen = on; calcErr = ''; if (on) { calcOut = null; calcRan = ''; }
+  calcOpen = on; calcErr = ''; if (on) { calcOut = null; calcRan = ''; if (usageOpen) { usageOpen = false; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} } }
   const p = cur(), fr = calcFor();
   if (on && p && fr.plan !== p.id) {   // opened from a plan: who it's for starts from that plan, kept while it's the same plan
     const m = p.meta, px = p.meta.template === 'prospect' ? (p.data.pxWho || {}) : {};
@@ -5268,9 +5291,10 @@ function sideSoon() { clearTimeout(sideTimer); sideTimer = setTimeout(() => { re
 
 function go(sec) {
   builder = null; repick = false; fillDone = ''; if (calcOpen) { calcOpen = false; document.getElementById('calcBtn').classList.remove('on'); }
+  if (usageOpen) { usageOpen = false; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
   currentSec = sec = pxHost(cur(), sec);
   if (sec !== 'fill' && sec !== 'hssave' && sec !== 'finish') rememberStep(currentId, sec);
-  if (sec === 'hssave') hsSave = { ok: false, done: {} };
+  if (sec === 'hssave') { hsSave = { ok: false, done: {} }; usageLog(cur(), 'hubspot'); }
   setTimeout(() => renderShare(), 0);
   renderNav(); renderWork();
   document.getElementById('work').scrollIntoView({ block: 'start' });
@@ -5296,8 +5320,8 @@ function handleInput(e) {
     const k = t.dataset.meta;
     if (k === 'mode') setNeed(p, t.value);
     else if (k === 'tier') setTier(p, t.value);
-    else p.meta[k] = t.type === 'checkbox' ? t.checked : t.value;
-    if (k === 'verified') t.closest('.check').classList.toggle('on', t.checked);
+    else { const was = p.meta[k]; p.meta[k] = t.type === 'checkbox' ? t.checked : t.value; if (k === 'practice' && !was !== !p.meta[k]) usageLog(p, 'practice'); }
+    if (k === 'verified' || k === 'practice') t.closest('.check').classList.toggle('on', t.checked);
     saveSoon();
     if (k === 'mode' && p.meta.template === 'prospect' && MODES[t.value] && t.value !== 'prospect') { saveSoon(); fadeSwap(() => { repick = true; renderAll(); }); return; }
     if (k === 'tier' || k === 'mode') { saveSoon(); renderAll(); if (k === 'mode' && t.value === 'other') { const b = document.querySelector('#work [data-meta=modeOther]'); if (b) b.focus(); } return; }
@@ -5468,6 +5492,8 @@ function handleClick(e) {
   if (act === 'wtab') { welcomeTab = a.dataset.v === 'old' ? 'old' : 'new'; renderWork(); return; }
   if (act === 'wopen') { const id = a.dataset.id; if (!plans[id]) return; fadeSwap(() => { welcomeTab = 'new'; currentId = id; currentSec = resumeStep(plans[id]); saveNow(); renderAll(); }); return; }
   if (act === 'calc-close') { openCalc(false); return; }
+  if (act === 'usage-close') { openUsage(false); return; }
+  if (act === 'usage-refresh') { usageRows = null; usageErr = ''; renderWork(); return; }
   if (act === 'calc-open') { openCalc(true); return; }
   if (act === 'calc-pdf') { calcPrint(); return; }
   if (act === 'calc-reset') { const d = Object.assign({ users: 20, bi: 0, impl: 0, svc: 0, disc: 0 }, calcOut && calcOut.sheet && calcOut.sheet.defaults), p = calcPlan();
@@ -5561,9 +5587,10 @@ function runCmd(c) {
   const p = cur();
   if (c === 'team') { openTeamPanel(); return; }
   if (c === 'theme') { setTheme(!isDark()); return; }
-  if (c === 'new') { welcomeTab = 'new'; welcomeAud = ''; welcomeCall = 'now'; welcomeHs = null; welcomeLogo = null; logoMsg.welcome = ''; currentId = null; currentSec = 'basics'; pendingNew = null; builder = null; repick = false; renderAll(); return; }
+  if (c === 'new') { welcomePractice = false; welcomeTab = 'new'; welcomeAud = ''; welcomeCall = 'now'; welcomeHs = null; welcomeLogo = null; logoMsg.welcome = ''; currentId = null; currentSec = 'basics'; pendingNew = null; builder = null; repick = false; renderAll(); return; }
   if (c === 'import') { document.getElementById('importFile').click(); return; }
   if (c === 'signin') { if (auth) signOut(); else signIn(); return; }
+  if (c === 'usage') { openUsage(true); return; }
   if (!p) return;
   if (c === 'fill') { go('fill'); return; }
   if (c === 'hssave') { go('hssave'); return; }
@@ -5573,7 +5600,7 @@ function runCmd(c) {
   if (c === 'duplicate') {
     const copy = clone(p); copy.id = uid(); copy.meta.account = (p.meta.account || 'Untitled') + ' (copy)';
     copy.meta.created = copy.meta.updated = new Date().toISOString();
-    plans[copy.id] = copy; currentId = copy.id; saveNow(); renderAll(); return;
+    plans[copy.id] = copy; currentId = copy.id; saveNow(); renderAll(); usageLog(copy, 'started'); return;
   }
   if (c === 'export') {
     const blob = new Blob([JSON.stringify({ app: 'success-plan-builder', version: APP_VERSION, exported: new Date().toISOString(), plan: p }, null, 2)], { type: 'application/json' });
@@ -5582,6 +5609,7 @@ function runCmd(c) {
     a.href = url; a.download = slug(p.meta.account) + '-success-plan.json';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    usageLog(p, 'exported');
     return;
   }
   if (c === 'delete') {
@@ -5625,6 +5653,7 @@ function printPlan() {
   const p = cur(); if (!p) return;
   const customer = document.getElementById('customerView').checked;
   document.title = (p.meta.account || 'Untitled') + ' ' + planYear(p) + ' success plan' + (customer ? '' : ' (internal)');
+  usageLog(p, 'exported');
   setTimeout(() => window.print(), 50);
 }
 function exportPdf(customer) {
@@ -5845,11 +5874,13 @@ const SLIDE_JS = "(function(){if(window.spbSlides)return;window.spbSlides=1;var 
   + "new MutationObserver(show).observe(document.body,{childList:true});window.spbGo=function(n){i=n;show();};show();})();";
 function openSlides() {
   const p = cur(); if (!p) return;
+  usageLog(p, 'presented');
   if (p.meta.template === 'prospect' || !shareWin || shareWin.closed) { openShare('slides'); return; }
   shareWin.spbMode = 'slides'; shareWin.focus(); renderShare();
 }
 function openShare(mode) {
   if (typeof mode !== 'string') mode = 'agenda';
+  const sp = cur(); if (sp && (mode === 'slides' || sp.meta.template !== 'prospect')) usageLog(sp, 'presented');   // a prospect's discovery agenda isn't their plan
   if (shareWin && !shareWin.closed) { shareWin.spbMode = mode; shareWin.focus(); renderShare(); return; }
   const w = Math.min(1200, screen.availWidth - 80), h = Math.min(900, screen.availHeight - 80);
   shareWin = window.open('', 'spbShare', 'width=' + w + ',height=' + h + ',left=40,top=40');
@@ -5919,7 +5950,7 @@ function authMenu() {
   b.textContent = auth ? 'Sign out of HubSpot (' + auth.email + ')' : 'Sign in with Google (HubSpot)';
 }
 function signIn() {
-  try { saveNow(); sessionStorage.setItem('spb.back', calcOpen ? '__calc' : currentId || ''); } catch (e) {}
+  try { saveNow(); sessionStorage.setItem('spb.back', usageOpen ? '__usage' : calcOpen ? '__calc' : currentId || ''); } catch (e) {}
   const back = location.origin === 'https://treyfact.github.io' ? LIVE_URL : location.origin + location.pathname;
   location.href = TEAM_URL + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(back) + '&hd=factorlab.com';
 }
@@ -5951,6 +5982,113 @@ async function hsCall(action, params) {
   if (r.status === 401) throw new Error("Your sign-in wasn't accepted. Sign out and sign in again.");
   if (!r.ok) throw new Error(j.error || "HubSpot didn't answer. Type it in by hand.");
   return j;
+}
+
+/* ---------- Usage counts (Trey, Dec 1 2026: Keith asked how many people use the tool and how many plans get finished) ----------
+   One row per thing that happens to a plan: started, exported (PDF or plan file), presented (their plan on
+   screen), hubspot (Save to HubSpot opened), practice (the Practice run box changed). A plan counts as finished
+   at its first export, present or Save to HubSpot. A row holds ONLY: the plan's ID, the event, prospect or
+   customer and which kind, who built it, the company name, the HubSpot company ID and the practice flag.
+   Never anything written in the plan. Insert only (the table's rules allow nothing else), from the live page
+   only, in the background: offline or Supabase asleep, nothing happens and the tool carries on. Each event is
+   sent once per plan per browser (spb.usage); one that didn't get through is tried again the next time. */
+const USAGE_SENT = 'spb.usage';
+const USAGE_VERSIONS = ['prospect', 'guided', 'quick', 'flintco', 'custom'];
+let usageBusy = {};
+function usageHere() { try { return location.origin === 'https://treyfact.github.io' || !!localStorage.getItem('spb.usageTest'); } catch (e) { return false; } }
+function usageSent() { try { return JSON.parse(localStorage.getItem(USAGE_SENT) || '{}') || {}; } catch (e) { return {}; } }
+function usageWho(m) { return String((auth && (authName() || auth.email)) || m.csm || '').replace(/\s+/g, ' ').trim().slice(0, 80); }
+function usageLog(p, ev) {
+  try {
+    if (!p || !p.meta || !/^p[a-z0-9]{6,24}$/.test(String(p.id || '')) || !usageHere()) return;
+    const k = p.id + '|' + ev, once = ev !== 'practice';
+    if (once && (usageSent()[k] || usageBusy[k])) return;
+    const m = p.meta, ver = USAGE_VERSIONS.includes(m.template) ? m.template : 'guided', hs = m.hubspot && String(m.hubspot.id || '');
+    const row = { plan_id: p.id, event: ev, plan_kind: ver === 'prospect' ? 'prospect' : 'customer', plan_version: ver,
+      built_by: usageWho(m) || null, company: String(m.account || (m.hubspot && m.hubspot.name) || '').replace(/\s+/g, ' ').trim().slice(0, 120) || null,
+      hubspot_id: /^\d{1,20}$/.test(hs) ? hs : null, practice: !!m.practice };
+    usageBusy[k] = 1;
+    const ac = typeof AbortController === 'function' ? new AbortController() : null, tm = ac ? setTimeout(() => ac.abort(), 8000) : 0;
+    fetch(TEAM_URL + '/rest/v1/usage_events', { method: 'POST', keepalive: true, signal: ac ? ac.signal : undefined,
+      headers: { apikey: TEAM_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify(row) })
+      .then(r => { if (r.ok && once) { const s = usageSent(); s[k] = 1; try { localStorage.setItem(USAGE_SENT, JSON.stringify(s)); } catch (e) {} } })
+      .catch(() => {}).then(() => { delete usageBusy[k]; clearTimeout(tm); });
+  } catch (e) {}
+}
+
+/* The usage page (#usage, linked from More): signed-in @factorlab.com people read the rows (the table's rules
+   check the domain too) and the page counts them. Nothing here can change a row. */
+var usageOpen, usageRows = null, usageErr = '', usageBusyRead = false, usagePractice = false;
+if (usageOpen) setTimeout(renderWork, 0);   // the first draw ran before the sign-in was read
+window.addEventListener('hashchange', () => { const on = /^#usage\b/.test(location.hash); if (on !== !!usageOpen) openUsage(on); });
+document.addEventListener('change', e => { if (e.target && e.target.id === 'w-practice') { welcomePractice = e.target.checked; e.target.closest('.check').classList.toggle('on', e.target.checked); } });
+document.addEventListener('change', e => { if (e.target && e.target.dataset && e.target.dataset.usage === 'practice') { usagePractice = e.target.checked; renderWork(); } });
+function openUsage(on) {
+  usageOpen = on;
+  try { history.replaceState(null, '', location.pathname + location.search + (on ? '#usage' : '')); } catch (e) {}
+  if (on) { calcOpen = false; usageRows = null; usageErr = ''; }
+  document.getElementById('work').innerHTML = ''; renderAll(); window.scrollTo(0, 0);
+}
+async function usageLoad() {
+  if (usageBusyRead) return; usageBusyRead = true; usageErr = '';
+  try {
+    const t = await authToken(); if (!t) throw new Error('Sign in with Google to see usage.');
+    const all = [], cols = 'plan_id,event,plan_kind,plan_version,built_by,company,hubspot_id,practice,created_at';
+    for (let from = 0; from < 200000; from += 1000) {   // Supabase hands back at most 1,000 rows at a time
+      let r; try { r = await fetch(TEAM_URL + '/rest/v1/usage_events?select=' + cols + '&order=created_at.asc,id.asc&offset=' + from + '&limit=1000', { headers: { apikey: TEAM_KEY, Authorization: 'Bearer ' + t } }); }
+      catch (e) { throw new Error("Couldn't reach Supabase. Check the connection and press Refresh."); }
+      if (r.status === 401 || r.status === 403) throw new Error("Your sign-in wasn't accepted. Sign out and sign in again with your FactorLab account.");
+      if (r.status === 404) throw new Error("Usage counting isn't set up in Supabase yet.");
+      if (!r.ok) throw new Error("Supabase didn't answer. Press Refresh in a minute.");
+      const j = await r.json(); all.push(...j); if (j.length < 1000) break;
+    }
+    usageRows = all;
+  } catch (e) { usageErr = e.message || 'Something went wrong.'; }
+  usageBusyRead = false; if (usageOpen) renderWork();
+}
+function usagePlans(rows) {   // one entry per plan, built from its rows in time order
+  const by = {};
+  rows.forEach(r => {
+    const x = by[r.plan_id] || (by[r.plan_id] = { id: r.plan_id, acts: {}, started: '', finished: '', who: '', company: '', hs: '' });
+    x.kind = r.plan_kind; x.version = r.plan_version; x.practice = !!r.practice; x.last = r.created_at;
+    if (r.company) x.company = r.company; if (r.hubspot_id) x.hs = r.hubspot_id; if (!x.who && r.built_by) x.who = r.built_by;
+    if (r.event === 'started' && !x.started) x.started = r.created_at;
+    if (['exported', 'presented', 'hubspot'].includes(r.event)) { x.acts[r.event] = 1; if (!x.finished) x.finished = r.created_at; }
+  });
+  return Object.values(by);
+}
+function usageHtml() {
+  const head = (sub, act) => `<div class="calc-head"><div><div class="sec-branch">FactorLab only</div><h2 class="calc-h">Usage</h2><p class="sec-intro">${sub}</p></div>
+    <div class="calc-head-act">${act || ''}<button class="btn ghost" data-action="usage-close">${cur() ? 'Back to the plan' : 'Back'}</button></div></div>`;
+  const wrap = (sub, body, act) => `<div class="calc usage">${head(sub, act)}${body || ''}</div>`;
+  if (!usageHere() && !authHere()) return wrap('How many people use the tool and how many plans get finished.', `<p class="price-note">Usage shows on the live page. <a href="${LIVE_URL}#usage" target="_blank" rel="noopener">Open it there</a></p>`);
+  if (!auth) return wrap('How many people use the tool and how many plans get finished.', `<p class="price-note"><button class="btn small primary" data-cmd="signin">Sign in with Google</button> with your FactorLab account to see usage.</p>`);
+  if (usageRows == null && !usageErr) { if (!usageBusyRead) setTimeout(usageLoad, 0); return wrap('How many people use the tool and how many plans get finished.', '<p class="calc-wait">Counting...</p>'); }
+  const refresh = `<button class="btn" data-action="usage-refresh">Refresh</button>`;
+  if (usageErr) return wrap('How many people use the tool and how many plans get finished.', `<p class="price-note">${esc(usageErr)}</p>`, refresh);
+  const all = usagePlans(usageRows), practiceN = all.filter(x => x.practice).length, ps = usagePractice ? all : all.filter(x => !x.practice);
+  const now = new Date(), wk = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)), d30 = new Date(now.getTime() - 30 * 864e5);
+  const inWk = x => x.finished && new Date(x.finished) >= wk, in30 = x => x.finished && new Date(x.finished) >= d30;
+  const fin = ps.filter(x => x.finished), started = ps.filter(x => x.started), early = fin.filter(x => !x.started).length;
+  const people = new Set(ps.map(x => x.who || '').filter(Boolean));
+  const first = usageRows.length ? fmtDate(localIso(new Date(usageRows[0].created_at))) : '';
+  const day = iso => iso ? fmtDate(localIso(new Date(iso))) : '';
+  const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '';
+  const tile = (n, l) => `<div><span>${l}</span><b>${n}</b></div>`;
+  const tiles = `<section class="calc-card"><div class="calc-big usage-big">${tile(fin.filter(inWk).length, 'Finished this week')}${tile(fin.filter(in30).length, 'Finished, last 30 days')}${tile(fin.length, 'Finished, all time')}${tile(started.length, 'Plans started')}${tile(people.size, 'People building plans')}</div>
+    <p class="usage-note">${started.length ? pct(started.filter(x => x.finished).length, started.length) + ' of the plans started have been finished. ' : ''}Finished means the plan was exported (PDF or plan file), shown to them with Present or the Customer window, or taken to Save to HubSpot.${early ? ` ${early} finished plan${early === 1 ? ' was' : 's were'} started before counting began, so ${early === 1 ? "it isn't" : "they aren't"} in Plans started.` : ''}</p></section>`;
+  const KIND = { prospect: 'Prospect', customer: 'Customer' }, VER = { prospect: 'Prospect', guided: 'Guided Plan', quick: 'Quick Plan', flintco: 'Flintco Plan', custom: 'Custom Build' };
+  const kindRow = k => { const xs = ps.filter(x => x.kind === k), vs = k === 'customer' ? ['guided', 'quick', 'flintco', 'custom'].map(v => [v, xs.filter(x => x.version === v).length]).filter(v => v[1]).map(v => VER[v[0]] + ' ' + v[1]).join(', ') : '';
+    return `<tr><th>${KIND[k]}${vs ? `<small>${esc(vs)}</small>` : ''}</th><td>${xs.filter(x => x.started).length}</td><td>${xs.filter(inWk).length}</td><td>${xs.filter(in30).length}</td><td>${xs.filter(x => x.finished).length}</td></tr>`; };
+  const kinds = `<section class="calc-card"><h3>Prospect and customer plans</h3><div class="calc-scroll"><table class="calc-tbl usage-tbl"><thead><tr><th></th><th>Started</th><th>Finished this week</th><th>Last 30 days</th><th>All time</th></tr></thead><tbody>${kindRow('prospect')}${kindRow('customer')}</tbody></table></div></section>`;
+  const names = [...new Set(ps.map(x => x.who || ''))].sort((a, b) => ps.filter(x => x.who === b && x.finished).length - ps.filter(x => x.who === a && x.finished).length || (a ? b ? a.localeCompare(b) : -1 : 1));
+  const per = `<section class="calc-card"><h3>Finished by person</h3><div class="calc-scroll"><table class="calc-tbl usage-tbl"><thead><tr><th></th><th>Started</th><th>Finished this week</th><th>Last 30 days</th><th>All time</th></tr></thead><tbody>${names.map(n => { const xs = ps.filter(x => (x.who || '') === n); return `<tr><th>${n ? esc(n) : '<i>Not known</i>'}</th><td>${xs.filter(x => x.started).length}</td><td>${xs.filter(inWk).length}</td><td>${xs.filter(in30).length}</td><td>${xs.filter(x => x.finished).length}</td></tr>`; }).join('') || '<tr><th>Nothing counted yet</th><td></td><td></td><td></td><td></td></tr>'}</tbody></table></div>
+    <p class="usage-note">Who is the Google sign-in, or the CSM or Who ran the call box when nobody was signed in. Not known means neither was filled in.</p></section>`;
+  const ACT = { exported: 'Exported', presented: 'Presented', hubspot: 'Save to HubSpot' };
+  const recent = ps.slice().sort((a, b) => String(b.last).localeCompare(String(a.last))).slice(0, 30);
+  const list = `<section class="calc-card"><h3>Recent plans</h3><div class="calc-scroll"><table class="calc-tbl usage-tbl usage-list"><thead><tr><th>Last activity</th><th>Company</th><th>Kind</th><th>Built by</th><th>Started</th><th>Finished</th><th>What happened</th></tr></thead><tbody>${recent.map(x => `<tr><td>${day(x.last)}</td><td>${x.hs ? `<a href="${HS_PORTAL + encodeURIComponent(x.hs)}" target="_blank" rel="noopener">${esc(x.company || 'HubSpot company')}</a>` : esc(x.company || 'No name')}${x.practice ? ' <span class="usage-tag">Practice</span>' : ''}</td><td>${VER[x.version] || ''}</td><td>${esc(x.who || 'Not known')}</td><td>${day(x.started) || 'Before counting'}</td><td>${day(x.finished) || 'Not yet'}</td><td>${Object.keys(ACT).filter(a => x.acts[a]).map(a => ACT[a]).join(', ')}</td></tr>`).join('') || '<tr><td colspan="7">Nothing counted yet. Plans show up here once someone starts one on the live page.</td></tr>'}</tbody></table></div></section>`;
+  const sw = `<label class="toggle-row usage-sw"><input type="checkbox" data-usage="practice" ${usagePractice ? 'checked' : ''}> Show practice runs${practiceN ? ' (' + practiceN + ')' : ''}</label>`;
+  return wrap(`Counted from the live page${first ? ' since ' + first : ''}. ${usagePractice ? 'Practice runs are included.' : 'Practice runs are left out.'}`, tiles + `<div class="usage-grid">${kinds}${per}</div>` + list, sw + refresh);
 }
 
 /* ---------- HubSpot as you type (read-only) ----------
@@ -6371,7 +6509,7 @@ document.getElementById('startFab').addEventListener('click', () => {
   const p = cur();
   if (p && !confirm('Start over? This deletes the plan for ' + (p.meta.account || 'this account') + ' and goes back to Start a success plan. Export it first if you might want it back.')) return;
   if (p) { delete plans[p.id]; saveNow(); }
-  pendingNew = null; builder = null; repick = false; welcomeLogo = null; welcomeHs = null; welcomeAud = ''; welcomeCall = 'now'; logoMsg.welcome = '';
+  pendingNew = null; builder = null; repick = false; welcomeLogo = null; welcomeHs = null; welcomePractice = false; welcomeAud = ''; welcomeCall = 'now'; logoMsg.welcome = '';
   fadeSwap(() => { currentId = null; currentSec = 'basics'; renderAll(); });
 });
 /* Swipe between steps: a sideways swipe on a phone, or a two-finger sideways swipe on a trackpad.
