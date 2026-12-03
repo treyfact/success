@@ -708,6 +708,13 @@ html, body { overscroll-behavior-x: none; }   /* a sideways trackpad swipe moves
 .logo-pick .fill-drop { margin: 0; }
 .logo-prev { display: flex; align-items: center; gap: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
 .logo-prev img { max-height: 44px; max-width: 190px; object-fit: contain; display: block; }
+.fill-next { display: grid; gap: 8px; margin-bottom: 16px; }
+.fill-next-act { font-weight: 400; }
+.fill-next-act span { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.vis { display: inline-block; margin-left: 8px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 1.7; letter-spacing: .02em; text-transform: none; vertical-align: 1px; white-space: nowrap; cursor: help; }
+.vis.on { background: var(--green-soft); color: var(--green); }
+.vis.off { border: 1px dashed var(--line); color: var(--faint); font-weight: 500; }
+.logo-ok { font-size: 12.5px; color: var(--green, #2e7d4f); font-weight: 600; margin-right: auto; }
 .logo-prev .qs-more { margin: 0 0 0 auto; }
 .logo-msg { font-size: 12.5px; color: var(--muted); }
 .logo-msg.bad { color: var(--red, #b3261e); }
@@ -3645,51 +3652,62 @@ function basicsHtml(p) {
   const moreFilled = [m.logo, m.csm, !px && m.backup, m.context, m.sources, m.verified, m.practice, !px && !m.flow && m.tier && m.tier !== 'starter'].filter(Boolean).length;
   const more = `
     ${logoFieldHtml(m.logo ? { src: m.logo, ratio: m.logoRatio } : null, 'plan')}
-    ${px ? `<div class="field"><label>Who ran the call</label><input type="text" data-meta="csm" value="${esc(m.csm)}"></div>`
+    ${px ? `<div class="field"><label>Who ran the call${visTag('meta', 'csm')}</label><input type="text" data-meta="csm" value="${esc(m.csm)}"></div>`
     : `<div class="row2">
-      <div class="field"><label>CSM</label><input type="text" data-meta="csm" value="${esc(m.csm)}"></div>
-      <div class="field"><label>Backup</label><input type="text" data-meta="backup" value="${esc(m.backup)}"></div>
+      <div class="field"><label>CSM${visTag('meta', 'csm')}</label><input type="text" data-meta="csm" value="${esc(m.csm)}"></div>
+      <div class="field"><label>Backup${visTag('meta', 'backup')}</label><input type="text" data-meta="backup" value="${esc(m.backup)}"></div>
     </div>`}
     ${!px && !m.flow ? `<div class="field"><label>Plan size</label><select data-meta="tier">${Object.entries(TIERS).map(([k, t]) => `<option value="${k}" ${k === m.tier ? 'selected' : ''}>${t.label}</option>`).join('')}</select><div class="help" style="margin-top:4px">${esc(TIERS[m.tier].help)} A bigger size adds its usual sections; a smaller one takes back the empty ones.</div></div>` : ''}
-    <div class="field"><label>What you know so far</label><div class="help">Notes from calls, emails, the handover. Rough is fine.</div><textarea data-meta="context" style="min-height:120px">${esc(m.context)}</textarea></div>
-    <div class="field"><label>Where it came from</label><input type="text" data-meta="sources" value="${esc(m.sources)}" placeholder="e.g. Oct 29 planning call, handover from Justin"></div>
+    <div class="field"><label>What you know so far${visTag('meta', 'context')}</label><div class="help">Notes from calls, emails, the handover. Rough is fine.</div><textarea data-meta="context" style="min-height:120px">${esc(m.context)}</textarea></div>
+    <div class="field"><label>Where it came from${visTag('meta', 'sources')}</label><input type="text" data-meta="sources" value="${esc(m.sources)}" placeholder="e.g. Oct 29 planning call, handover from Justin"></div>
     <div class="field"><label class="check ${m.verified ? 'on' : ''}" style="display:inline-flex"><input type="checkbox" data-meta="verified" ${m.verified ? 'checked' : ''}> Every number here is confirmed. No placeholders and no unverified marketing figures.</label></div>
     <div class="field"><label class="check ${m.practice ? 'on' : ''}" style="display:inline-flex"><input type="checkbox" data-meta="practice" ${m.practice ? 'checked' : ''}> Practice run (not counted)</label><div class="help" style="margin-top:4px">For a test or training plan, so it stays out of the usage counts.</div></div>`;
   if (px) return pxBasicsHtml(p, more, moreFilled);
   return `<div class="sec-branch">Start here</div>
   <div class="sec-head"><h2>Account basics</h2></div>
   <p class="sec-intro">${px ? "A short discovery conversation with a company that isn't a customer yet. Their plan is ready to walk through at the follow-up meeting." : 'Who this plan is for and what the account needs this year.'}</p>
-  ${fillDone ? `<div class="fill-ok" style="margin-bottom:16px">${esc(fillDone)}</div>` : ''}
+  ${fillDoneHtml()}
   <div id="hsBar-plan">${hsBarHtml()}</div>
-  <div class="field"><label>Account name</label><input type="text" data-meta="account" value="${esc(m.account)}" autocomplete="off"><a class="logo-search" id="b-logoSearch" target="_blank" rel="noopener" ${(m.account || '').trim() ? `href="${esc(logoSearchUrl(m.account))}"` : 'hidden'}>(Get Company's Logo)</a><div id="hsLink-plan">${hsLinkHtml(m.hubspot)}</div></div>
-  <div class="field"><label>Who I'm working with</label><input type="text" data-meta="contact" value="${esc(m.contact || '')}" autocomplete="off" placeholder="${auth && m.hubspot ? 'Start typing, or click to see their contacts' : 'Name and role'}"></div>
+  <div class="field"><label>Account name${visTag('meta', 'account')}</label><input type="text" data-meta="account" value="${esc(m.account)}" autocomplete="off"><a class="logo-search" id="b-logoSearch" target="_blank" rel="noopener" ${(m.account || '').trim() ? `href="${esc(logoSearchUrl(m.account))}"` : ''} ${(m.account || '').trim() && !m.logo ? '' : 'hidden'}>(Get Company's Logo)</a><div id="hsLink-plan">${hsLinkHtml(m.hubspot)}</div></div>
+  <div class="field"><label>Who I'm working with${visTag('meta', 'contact')}</label><input type="text" data-meta="contact" value="${esc(m.contact || '')}" autocomplete="off" placeholder="${auth && m.hubspot ? 'Start typing, or click to see their contacts' : 'Name and role'}"></div>
   ${m.flow && !px ? `<div class="flow-note"><span><b>${esc(planLabel(p))}</b> · ${navOrder(p).length} steps, this one first</span><button class="qs-more" data-action="edit-steps" style="margin:0">Change the steps</button></div>` : ''}
   ${modeFieldHtml(m)}
   ${modeOf(m).lead ? `<div class="help" style="margin:-8px 0 16px">${needKeys(p, m.mode).length ? 'Adds these steps: ' + esc(needKeys(p, m.mode).map(k => sectionByKey(k, p).title).join('; ')) + '.' : esc(modeOf(m).lead)}</div>` : ''}
   ${ROLLOUT_MODES.includes(m.mode) || m.rollout === 'full' ? `<div class="field"><label>How big is the rollout?</label><div class="seg"><button class="btn ${m.rollout !== 'full' ? 'on' : ''}" data-action="rollout" data-v="first">Start with first crews</button><button class="btn ${m.rollout === 'full' ? 'on' : ''}" data-action="rollout" data-v="full">Full rollout</button></div><div class="help" style="margin-top:6px">${m.rollout === 'full' ? 'Adds the steps for every project, region and audience: projects, setup and access, leader alignment, training by audience, rollout steps and the communication plan.' : 'One project or a few crews first. Pick Full rollout to add the steps for every project, region and audience.'}</div></div>` : ''}
-  ${px ? '' : `<div class="field"><label>Day 1</label><div class="help">The day the first workflow goes live. Milestone dates count from here.</div><input type="date" data-meta="day1" value="${esc(m.day1)}" style="max-width:220px"></div>`}
+  ${px ? '' : `<div class="field"><label>Day 1: their launch day${visTag('meta', 'day1')}</label><div class="help">The first day their crews start using it, however they count it (a kickoff meeting, the first planning talk). Milestone dates count from here.</div><input type="date" data-meta="day1" value="${esc(m.day1)}" style="max-width:220px"></div>`}
   ${px ? '' : `<div class="fill-cta"><span><b>Need more steps for this account?</b> Add them now, before you start.</span><button class="btn" data-goto="addmore">Build out this plan</button></div>`}
-  <div class="fill-cta"><span><b>Had the call already?</b> Fill this plan from the transcript with your own AI.</span><button class="btn" data-goto="fill">Fill from a call</button></div>
+  ${fillCtaHtml(p)}
   <details class="more-details" id="basicsMore" ${basicsMoreOpen ? 'open' : ''}><summary>More details <span>${px ? 'who ran the call, logo, notes' : 'CSM and backup, logo, plan size, notes'}${moreFilled ? ' · ' + moreFilled + ' filled in' : ''}</span></summary>${more}</details>
   ${footHtml(p)}`;
 }
+/* After Fill from a call adds its answers: what happened, and what to do next (Scott F, Dec 3: "Is there more to do, or are we done?") */
+function fillDoneHtml() {
+  if (!fillDone) return '';
+  return `<div class="fill-ok fill-next"><div>${esc(fillDone)}</div><div class="fill-next-act"><b>Next:</b> check each step (Next at the bottom), then look at what they'll receive and finish the plan.
+    <span><button class="btn small" data-action="present-theirs">Look at their copy</button><button class="btn small primary" data-goto="finish">Finish the plan</button></span></div></div>`;
+}
+/* Fill from a call on Account basics and About them: says when it was last used, so a second call reads as adding to it (Scott F, Dec 3). */
+function fillCtaHtml(p) {
+  const at = p.meta.filled;
+  return `<div class="fill-cta"><span>${at ? `<b>Filled from a call on ${esc(fmtDate(at))}.</b> Had another call? Add it, and your AI fills only what's still missing.` : '<b>Had the call already?</b> Fill this plan from the transcript with your own AI.'}</span><button class="btn" data-goto="fill">Fill from a call</button></div>`;
+}
 function pxBasicsHtml(p, more, moreFilled) {
   const m = p.meta, s = sectionByKey('pxWho', p), d = p.data.pxWho || (p.data.pxWho = {}), f = k => s.fields.find(x => x.key === k);
-  const extra = `<div class="field"><label>Who I'm working with</label><div class="help">With HubSpot linked, pick their contact here and it fills Who you talked to.</div><input type="text" data-meta="contact" value="${esc(m.contact || '')}" autocomplete="off" placeholder="${auth && m.hubspot ? 'Start typing, or click to see their contacts' : 'Name and role'}"></div>
+  const extra = `<div class="field"><label>Who I'm working with${visTag('meta', 'contact')}</label><div class="help">With HubSpot linked, pick their contact here and it fills Who you talked to.</div><input type="text" data-meta="contact" value="${esc(m.contact || '')}" autocomplete="off" placeholder="${auth && m.hubspot ? 'Start typing, or click to see their contacts' : 'Name and role'}"></div>
     ${modeFieldHtml(m)}<div class="help" style="margin:-8px 0 16px">When they buy, pick what they need this year. Their answers here are kept.</div>`;
   return `<div class="sec-branch">Start here</div>
   <div class="sec-head"><h2>About them</h2></div>
   <p class="sec-intro">${esc(s.intro)}</p>
-  ${fillDone ? `<div class="fill-ok" style="margin-bottom:16px">${esc(fillDone)}</div>` : ''}
+  ${fillDoneHtml()}
   <div id="hsBar-plan">${hsBarHtml()}</div>
   ${askBoxHtml(p, s)}${s.hint ? `<div class="hint">${esc(s.hint)}</div>` : ''}
-  <div class="field"><label>Company</label><input type="text" data-meta="account" value="${esc(m.account)}" autocomplete="off"><a class="logo-search" id="b-logoSearch" target="_blank" rel="noopener" ${(m.account || '').trim() ? `href="${esc(logoSearchUrl(m.account))}"` : 'hidden'}>(Get Company's Logo)</a><div id="hsLink-plan">${hsLinkHtml(m.hubspot)}</div></div>
+  <div class="field"><label>Company${visTag('meta', 'account')}</label><input type="text" data-meta="account" value="${esc(m.account)}" autocomplete="off"><a class="logo-search" id="b-logoSearch" target="_blank" rel="noopener" ${(m.account || '').trim() ? `href="${esc(logoSearchUrl(m.account))}"` : ''} ${(m.account || '').trim() && !m.logo ? '' : 'hidden'}>(Get Company's Logo)</a><div id="hsLink-plan">${hsLinkHtml(m.hubspot)}</div></div>
   <div class="row2">${fieldHtml(s, f('contact'), d)}${fieldHtml(s, f('role'), d)}</div>
   ${fieldHtml(s, f('type'), d)}
   <div class="row2">${fieldHtml(s, f('leaders'), d)}${fieldHtml(s, f('others'), d)}</div>
-  <div class="fill-cta"><span><b>Had the call already?</b> Fill this plan from the transcript with your own AI.</span><button class="btn" data-goto="fill">Fill from a call</button></div>
+  ${fillCtaHtml(p)}
   <details class="more-details" id="basicsMore" ${basicsMoreOpen ? 'open' : ''}><summary>More details <span>who ran the call, logo, notes${moreFilled ? ' · ' + moreFilled + ' filled in' : ''}</span></summary>${extra}${more}</details>
-  <div class="notes field"><label>Notes and open questions</label><div class="help">What you still need to find out, and who might know.</div><textarea data-note="pxWho">${esc(p.notes.pxWho || '')}</textarea></div>
+  <div class="notes field"><label>Notes and open questions${visTag('pxWho', '#notes')}</label><div class="help">What you still need to find out, and who might know.</div><textarea data-note="pxWho">${esc(p.notes.pxWho || '')}</textarea></div>
   ${footHtml(p)}`;
 }
 document.addEventListener('toggle', e => { if (e.target.id === 'basicsMore') basicsMoreOpen = e.target.open; if (e.target.dataset && e.target.dataset.fold) foldOpen[e.target.dataset.fold] = e.target.open; }, true);
@@ -3724,7 +3742,7 @@ function sectionHtml(p, s) {
   if (s.key === 'milestones') {
     const phases = d.phases || {};
     const now = PHASES.findIndex(ph => (phases[ph.key] || []).some(m => !m.done));
-    html += `<div class="field"><div class="field-label">Milestones</div>${PHASES.map((ph, i) => phaseHtml(p, ph, phases[ph.key] || [], i, i === now)).join('')}</div>`;
+    html += `<div class="field"><div class="field-label">Milestones<span class="vis on" title="Your answer here can appear on what they receive.">On their copy</span></div>${PHASES.map((ph, i) => phaseHtml(p, ph, phases[ph.key] || [], i, i === now)).join('')}</div>`;
     html += `<div class="field-label" style="margin-top:18px">The rhythm underneath</div>`;
     ['weekly', 'monthly', 'quarterly'].forEach(k => {
       const fh = fieldHtml(s, s.fields.find(f => f.key === k), d);
@@ -3748,7 +3766,7 @@ function sectionHtml(p, s) {
     }
   }
   if (s.key === 'economics' || (s.key === 'pxNext' && p.meta.template === 'prospect')) html += priceBoxHtml(p);
-  html += `<div class="notes field"><label>Notes and open questions</label><div class="help">What you still need to find out, and who might know.</div><textarea data-note="${s.key}">${esc(p.notes[s.key] || '')}</textarea></div>`;
+  html += `<div class="notes field"><label>Notes and open questions${visTag(s.key, '#notes', secInternal(s))}</label><div class="help">What you still need to find out, and who might know.</div><textarea data-note="${s.key}">${esc(p.notes[s.key] || '')}</textarea></div>`;
   html += footHtml(p);
   return html;
 }
@@ -3829,7 +3847,7 @@ function calcHtml() {
       <div class="calc-left">
       <section class="calc-card calc-ins"><h3>What you're pricing</h3>${CALC_IN.map(([k, l, st]) => `<label class="price-in"><span>${esc(l)}</span><input type="number" min="0" step="${st}" data-calc="${k}" value="${esc(i[k] == null ? '' : i[k])}" placeholder="0"></label>`).join('')}</section>
       <section class="calc-card calc-ins calc-for"><h3>Who it's for</h3><p class="calc-for-help">For the PDF. The ones marked Needed have to be filled in to print it.</p>
-        ${CALC_FOR.map(([k, l, req]) => `<label class="price-in" data-for="${k}"><span>${esc(l)}${req ? ' <i>Needed</i>' : ''}</span><input type="text" data-calcfor="${k}" value="${esc(fr[k] || '')}"${k === 'company' ? ' autocomplete="off"' : ''}></label>${k === 'company' ? `<a class="logo-search" id="c-logoSearch" target="_blank" rel="noopener" ${String(fr.company || '').trim() ? `href="${esc(logoSearchUrl(fr.company))}"` : 'hidden'}>(Get Company's Logo)</a>` : ''}`).join('')}
+        ${CALC_FOR.map(([k, l, req]) => `<label class="price-in" data-for="${k}"><span>${esc(l)}${req ? ' <i>Needed</i>' : ''}</span><input type="text" data-calcfor="${k}" value="${esc(fr[k] || '')}"${k === 'company' ? ' autocomplete="off"' : ''}></label>${k === 'company' ? `<a class="logo-search" id="c-logoSearch" target="_blank" rel="noopener" ${String(fr.company || '').trim() ? `href="${esc(logoSearchUrl(fr.company))}"` : ''} ${String(fr.company || '').trim() && !fr.logo ? '' : 'hidden'}>(Get Company's Logo)</a>` : ''}`).join('')}
         ${logoFieldHtml(fr.logo ? { src: fr.logo, ratio: fr.logoRatio } : null, 'calc')}
         <h3 class="calc-from-h">Who it's from</h3><p class="calc-for-help">${auth && authHere() ? 'Filled in from your Google sign-in. Change it if it should come from someone else.' : 'Sign in with Google to fill this in for you, or type it.'}</p>
         ${CALC_FROM.map(([k, l, req]) => `<label class="price-in" data-for="${k}"><span>${esc(l)}${req ? ' <i>Needed</i>' : ''}</span><input type="text"${k === 'byEmail' ? ' inputmode="email"' : ''} data-calcfor="${k}" value="${esc(fr[k] || '')}"></label>`).join('')}</section>
@@ -4117,11 +4135,30 @@ function customHtml(p, c) {
     <div class="sec-foot"><button class="btn danger" data-action="delete-branch" data-id="${c.id}">Delete this branch</button>${footNextHtml(p)}</div>`;
 }
 
+/* Where each answer goes (Scott F, Dec 3: "How does it know what I want the customer to see?"). A small tag beside
+   each question: On their copy, or FactorLab only. Worked out by testing, not by hand: for every question, their copy
+   (presentHtml(p, true)) was drawn with and without an answer, in guided, grow, renew, quick, Flintco, custom and
+   prospect plans; any change at all counts as On their copy. Notes boxes and steps of your own never reach their copy.
+   A question added later has no tag until it's tested again the same way. pxNext.segment changes which moves page 3
+   leads with but never prints, so it reads "Shapes their copy". In a FactorLab only step, only the exceptions are tagged. */
+const VIS_ON = new Set('align.good experiments.rows fcConverge.media fcConverge.moving fcConverge.order fcGovern.impl fcGovern.sponsor fcIncidents.exposure fcIncidents.incidents fcIncidents.rca fcIncidents.sources fcIncidents.when fcMeasures.rows fcMeasures.seen fcObjective.objective fcObjective.proof fcPunch.rows fcSimplify.aims fcSimplify.systems fcStandards.micro fcStandards.permits fcStandards.practices fcStandards.study fcTrades.benefits fcTrades.count fcTrades.partners fcValue.line fcValue.rows fcYearEnd.becomes fcYearEnd.loop fcYearEnd.report goal.proof goal.test30 goal.words goal.wordsAbout good.convPri good.goodTape good.planPri good.standard hypothesis.improve hypothesis.result loop.how meta.account meta.day1 milestones.monthly milestones.quarterly milestones.weekly milestones.workbooks owners.rows pxBench.q1 pxBench.q2 pxBench.q3 pxChange.q1 pxChange.q2 pxChange.q3 pxLate.q1 pxLate.q2 pxLate.q3 pxLessons.q1 pxLessons.q2 pxLessons.q3 pxNext.actLead pxNext.actLearn pxNext.actPlan pxNext.date pxNext.them pxObserve.q1 pxObserve.q2 pxObserve.q3 pxPaper.q1 pxPaper.q2 pxPaper.q3 pxToday.doing pxToday.score pxToday.target pxToday.together pxToday.working pxToday.worth pxTop.areas pxTop.moment pxTop.momentWho pxTop.momentWhy pxWho.contact pxWho.leaders pxWho.others pxWho.role recognition.forWhat recognition.often recognition.wins results.next results.rows rolloutProjects.approver rolloutProjects.gate rolloutProjects.rows rolloutSetup.admin rolloutSetup.rows rolloutSteps.rows rolloutTraining.rows scope.first scope.firstOther scope.next targets.measures targets.seen trades.partners'.split(' '));
+const VIS_OFF = new Set('advocacy.asks advocacy.fans advocacy.who align.date align.examples align.who align.why comms.rows comms.rule economics.arr economics.crews economics.hours economics.mustBeTrue economics.next economics.pricing economics.renewal economics.rungNow economics.signed economics.signer fcConverge.today fcGovern.committee fcGovern.message fcGovern.workstreams fcIncidents.owner fcObjective.helps fcObjective.priorities fcReady.rows fcRhythm.agreed fcRhythm.feedback fcRhythm.questions fcRhythm.rhythm fcRhythm.workbooks fcValue.activities fcYearEnd.readers goal.plate goal.priorities good.benchmark good.poorTape handoff.from handoff.gaps handoff.people handoff.promised handoff.why hypothesis.less hypothesis.more journey.items loop.channel meta.backup meta.contact meta.context meta.csm meta.sources owners.readers pxNext.angle pxNext.who pxToday.callIt pxToday.count pxToday.measure pxToday.readers pxToday.system pxWho.type recognition.channel recognition.reward results.roadmap risks.rows rolloutTraining.videos scope.reach scope.sites scope.stop scope.systems setup.access setup.contact setup.open setup.quirks targets.outcome trades.support'.split(' '));
+const VIS_SHAPES = new Set(['pxNext.segment']);
+function visTag(sec, key, internal) {
+  const k = (String(sec).startsWith('own-') ? 'own' : sec) + '.' + key;
+  if (VIS_SHAPES.has(k)) return '<span class="vis on" title="Not printed, but it changes what their pages lead with.">Shapes their copy</span>';
+  if (VIS_ON.has(k)) return '<span class="vis on" title="Your answer here can appear on what they receive.">On their copy</span>';
+  if (internal) return '';
+  if (VIS_OFF.has(k) || key === '#notes' || k.startsWith('own.')) return '<span class="vis off" title="Only FactorLab sees this. It never reaches their copy.">FactorLab only</span>';
+  return '';
+}
+function secInternal(s) { const b = BRANCHES.find(x => x.key === (s && s.branch)); return !!(b && b.internal); }
 function fieldHtml(s, f, d) {
   if (!f) return '';
   const v = d[f.key];
   const attr = `data-sec="${s.key}" data-field="${f.key}"`;
-  const label = `<label>${esc(f.label)}</label>${f.help ? `<div class="help">${esc(f.help)}</div>` : ''}${f.helpList ? `<ul class="help-list">${f.helpList.map(([b, t]) => `<li><b>${esc(b)}:</b> ${esc(t)}</li>`).join('')}</ul>` : ''}`;   // helpList: short [name, what it means] pairs under the help line
+  const vt = visTag(s.key, f.key, secInternal(s));
+  const label = `<label>${esc(f.label)}${vt}</label>${f.help ? `<div class="help">${esc(f.help)}</div>` : ''}${f.helpList ? `<ul class="help-list">${f.helpList.map(([b, t]) => `<li><b>${esc(b)}:</b> ${esc(t)}</li>`).join('')}</ul>` : ''}`;   // helpList: short [name, what it means] pairs under the help line
   switch (f.type) {
     case 'text': return `<div class="field">${label}<input type="text" ${attr} value="${esc(v)}" placeholder="${esc(f.placeholder || '')}"></div>`;
     case 'textarea': return `<div class="field">${label}<textarea ${attr} placeholder="${esc(f.placeholder || '')}">${esc(v)}</textarea></div>`;
@@ -4138,10 +4175,10 @@ function fieldHtml(s, f, d) {
       return `<div class="field">${label}<select ${attr} data-other-sel="1">${f.options.map(o => `<option value="${esc(o)}" ${!other && o === (v || '') ? 'selected' : ''}>${esc(o || 'Choose...')}</option>`).join('')}<option value="__other" ${other ? 'selected' : ''}>${OTHER}</option></select>
         ${other ? `<input type="text" class="other-box" ${attr} data-other-text="select" value="${esc(custom ? v : '')}" placeholder="Type it in" aria-label="${esc(f.label)}: something else">` : ''}</div>`;
     }
-    case 'list': return `<div class="field"><div class="field-label">${esc(f.label)}</div>${listHtml(Array.isArray(v) ? v : [], attr, f.placeholder || 'Add an item')}</div>`;
+    case 'list': return `<div class="field"><div class="field-label">${esc(f.label)}${vt}</div>${listHtml(Array.isArray(v) ? v : [], attr, f.placeholder || 'Add an item')}</div>`;
     case 'checks': {
       const arr = Array.isArray(v) ? v : [], extra = arr.filter(x => !f.options.includes(x)), other = extra.length > 0 || otherOpen[s.key + '|' + f.key];
-      return `<div class="field"><div class="field-label">${esc(f.label)}</div><div class="checks">${f.options.map(o => { const on = arr.includes(o); return `<label class="check ${on ? 'on' : ''}"><input type="checkbox" ${attr} data-opt="${esc(o)}" ${on ? 'checked' : ''}>${esc(o)}</label>`; }).join('')}<label class="check ${other ? 'on' : ''}"><input type="checkbox" ${attr} data-other-chk="1" ${other ? 'checked' : ''}>${OTHER}</label></div>
+      return `<div class="field"><div class="field-label">${esc(f.label)}${vt}</div><div class="checks">${f.options.map(o => { const on = arr.includes(o); return `<label class="check ${on ? 'on' : ''}"><input type="checkbox" ${attr} data-opt="${esc(o)}" ${on ? 'checked' : ''}>${esc(o)}</label>`; }).join('')}<label class="check ${other ? 'on' : ''}"><input type="checkbox" ${attr} data-other-chk="1" ${other ? 'checked' : ''}>${OTHER}</label></div>
         ${other ? `<input type="text" class="other-box" ${attr} data-other-text="checks" value="${esc(extra.join(', '))}" placeholder="Type it in" aria-label="${esc(f.label)}: something else">` : ''}</div>`;
     }
     case 'table': return tableHtml(s, f, Array.isArray(v) ? v : []);
@@ -4162,7 +4199,7 @@ function pxTopHtml(p, s, d) {
       ${open ? `<div class="px-card-qs">${!on ? '<div class="help" style="margin-top:8px">Not in their top three. Their answers are kept.</div>' : ''}${as.fields.map(q => fieldHtml(as, q, ad)).join('')}</div>` : ''}
     </div>`;
   }).join('');
-  return `<div class="field"><div class="field-label">${esc(f.label)} <span class="px-count">${picked.length + (extra.length ? 1 : 0)} of 3 picked</span></div>
+  return `<div class="field"><div class="field-label">${esc(f.label)}${visTag('pxTop', 'areas')} <span class="px-count">${picked.length + (extra.length ? 1 : 0)} of 3 picked</span></div>
     <div class="px-cards">${cards}</div>
     <div class="checks" style="margin-top:10px"><label class="check ${other ? 'on' : ''}"><input type="checkbox" data-sec="pxTop" data-field="areas" data-other-chk="1" ${other ? 'checked' : ''} ${!other && full ? 'disabled' : ''}>Another option</label></div>
     ${other ? `<input type="text" class="other-box" data-sec="pxTop" data-field="areas" data-other-text="checks" value="${esc(extra.join(', '))}" placeholder="Type it in, like permits or inspections" aria-label="Their top three: another option">` : ''}</div>
@@ -4178,7 +4215,7 @@ function tableHtml(s, f, rows, opts) {
   const attr = `data-sec="${s.key}" data-field="${f.key}"`;
   const cols = opts.cols ? f.columns.filter(c => opts.cols.includes(c.key)) : f.columns;
   const tk = 'tbl|' + s.key + '|' + f.key, cut = !opts.fixed && !foldOpen[tk] && rows.length > TABLE_SHOW + 2 ? TABLE_SHOW : rows.length;
-  return `<div class="field">${opts.noLabel ? '' : `<div class="field-label">${esc(f.label)}</div>`}<div class="table-wrap"><table class="grid"><thead><tr>${cols.map(c => `<th ${c.width && !opts.cols ? `style="width:${c.width}"` : ''}>${esc(c.label)}</th>`).join('')}${opts.fixed ? '' : '<th></th>'}</tr></thead><tbody>
+  return `<div class="field">${opts.noLabel ? '' : `<div class="field-label">${esc(f.label)}${visTag(s.key, f.key, secInternal(s))}</div>`}<div class="table-wrap"><table class="grid"><thead><tr>${cols.map(c => `<th ${c.width && !opts.cols ? `style="width:${c.width}"` : ''}>${esc(c.label)}</th>`).join('')}${opts.fixed ? '' : '<th></th>'}</tr></thead><tbody>
     ${rows.slice(0, cut).map((r, i) => `<tr>${cols.map((c, ci) => `<td data-label="${esc(c.label)}" class="${c.multi || ci === 0 ? 'full' : ''}">${c.type === 'select'
       ? (() => { const cv = r[c.key] || '', custom = !!cv && !c.options.includes(cv), other = custom || otherOpen[s.key + '|' + f.key + '|' + i + '|' + c.key];
           return `<select ${attr} data-row="${i}" data-col="${c.key}" data-other-sel="1">${c.options.map(o => `<option value="${esc(o)}" ${!other && o === cv ? 'selected' : ''}>${esc(o || 'Choose...')}</option>`).join('')}<option value="__other" ${other ? 'selected' : ''}>${OTHER}</option></select>${other ? `<input type="text" class="other-box" ${attr} data-row="${i}" data-col="${c.key}" value="${esc(custom ? cv : '')}" placeholder="Type it in" aria-label="${esc(c.label)}: something else">` : ''}`; })()
@@ -4270,8 +4307,11 @@ function finishHtml(p) {
 function stepDone(p, k) {
   if (k === 'basics') return !!p.meta.account;
   const c = customByKey(k); if (c) return (c.items || []).length > 0;
-  if (k === 'milestones') { const ph = (p.data.milestones || {}).phases || {}; return Object.values(ph).some(list => (list || []).some(m => m.done)); }
-  const s = sectionByKey(k); return s ? leavesFor(s, p).length > 0 : false;
+  if (k === 'milestones') { const ph = (p.data.milestones || {}).phases || {}; return milestonesTouched(p) || Object.values(ph).some(list => (list || []).some(m => m.done)); }
+  const s = sectionByKey(k, p); if (!s) return false;
+  if (leavesFor(s, p).length) return true;   // the map's chips cover most answers, not all (Scott F and Trey, Dec 3: filled steps stayed grey)
+  const d = p.data[s.key] || {};
+  return (s.fields || []).some(f => f.type === 'table' ? touchedRows(p, s.key, f.key).length > 0 : f.type !== 'milestones' && hasAnswer(d[f.key]));
 }
 function stepBarHtml(p) {
   const order = navOrder(p), i = order.indexOf(currentSec);
@@ -4452,23 +4492,24 @@ function logoBox(ratio) {
    saved, and the logo shows when the page is online. */
 let welcomeLogo = null;                       // { src, ratio } picked before the plan exists
 const logoMsg = { welcome: '', plan: '', calc: '' };    // the line under the logo box: what happened
-let logoBusy = '';
+let logoBusy = '', logoChange = {};   // logoChange: the Change link opened the picker again, this window only
 function logoFieldHtml(lg, scope) {
   const msg = logoBusy === scope ? 'Getting the logo...' : logoMsg[scope] || '';
   return `<div class="field" id="logoField-${scope}"><label>Their logo <span style="font-weight:400;color:var(--faint)">(optional)</span></label>
     <div class="help">${scope === 'calc' ? 'Shows next to ours at the top of the PDF.' : 'Shows next to ours at the top of every page of their plan.'} Any picture file, or a link to one.</div>
     <div class="logo-pick">
-      ${lg && lg.src ? `<div class="logo-prev"><img src="${esc(lg.src)}" alt="Their logo"><button class="qs-more" data-action="logo-clear" data-scope="${scope}">Remove</button></div>` : ''}
-      <label class="fill-drop small" data-drop="logo-${scope}"><input type="file" data-logo-file="${scope}" hidden>${lg && lg.src ? 'Drop a different file here, or <u>choose one</u>' : 'Drop their logo here, or <u>choose a file</u>'}</label>
-      <input type="text" data-logo-url="${scope}" placeholder="Or paste a link to the logo (or the picture itself) here" aria-label="Link to their logo">
+      ${lg && lg.src ? `<div class="logo-prev"><img src="${esc(lg.src)}" alt="Their logo"><span class="logo-ok">Added</span>${logoChange[scope] ? '' : `<button class="qs-more" data-action="logo-change" data-scope="${scope}">Change</button>`}<button class="qs-more" data-action="logo-clear" data-scope="${scope}">Remove</button></div>` : ''}
+      ${lg && lg.src && !logoChange[scope] ? '' : `<label class="fill-drop small" data-drop="logo-${scope}"><input type="file" data-logo-file="${scope}" hidden>${lg && lg.src ? 'Drop a different file here, or <u>choose one</u>' : 'Drop their logo here, or <u>choose a file</u>'}</label>
+      <input type="text" data-logo-url="${scope}" placeholder="Or paste a link to the logo (or the picture itself) here" aria-label="Link to their logo">`}
       ${msg ? `<div class="logo-msg ${/^(That|Couldn)/.test(msg) ? 'bad' : ''}">${esc(msg)}</div>` : ''}
     </div></div>`;
 }
 /* Under Account name on the welcome screen: a Google Images search for "<name> logo", once a name is typed. */
+function logoHave(id) { try { return id === 'w-logoSearch' ? !!welcomeLogo : id === 'c-logoSearch' ? !!calcFor().logo : id === 'b-logoSearch' ? !!(cur() && cur().meta.logo) : false; } catch (e) { return false; } }
 function logoSearchUrl(name) { return 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(String(name).trim() + ' Logo'); }
 function logoSearchSync(i, a) {   // the welcome screen's name box, or Account basics' one
   i = i || document.getElementById('w-account'); a = a || document.getElementById('w-logoSearch'); if (!i || !a) return;
-  const n = i.value.trim(); a.hidden = !n;
+  const n = i.value.trim(); a.hidden = !n || logoHave(a.id);   // once their logo is in, don't ask for it again (Scott F, Dec 3)
   if (n) a.href = logoSearchUrl(n); else a.removeAttribute('href');
 }
 document.addEventListener('input', e => {
@@ -4486,7 +4527,10 @@ function logoSet(scope, lg, msg) {
   if (scope === 'welcome') welcomeLogo = lg;
   else if (scope === 'calc') { const fr = calcFor(); fr.logo = lg ? lg.src : ''; fr.logoRatio = lg ? lg.ratio || 0 : 0; calcForSave(fr); }
   else { const p = cur(); if (p) { p.meta.logo = lg ? lg.src : ''; p.meta.logoRatio = lg ? lg.ratio || 0 : 0; saveSoon(); sideSoon(); } }
-  logoRefresh(scope);
+  logoChange[scope] = false; logoRefresh(scope);
+  const a = document.getElementById({ welcome: 'w-logoSearch', calc: 'c-logoSearch', plan: 'b-logoSearch' }[scope]);
+  const i = document.querySelector({ welcome: '#w-account', calc: '[data-calcfor="company"]', plan: '#work [data-meta="account"]' }[scope]);
+  if (a && i) logoSearchSync(i, a);
 }
 function logoLoad(src, cors) {
   return new Promise((ok, no) => { const i = new Image(); if (cors) i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = no; i.src = src; });
@@ -5308,7 +5352,7 @@ function handleInput(e) {
   if (!p) return;
   if (t.dataset.fillDoc != null && t.dataset.k) { const st = fillState(p), d = st.docs[+t.dataset.fillDoc]; if (d) { d[t.dataset.k] = t.value; if (t.dataset.k === 'kind' && e.type === 'change') renderWork(); const b = document.querySelector('#work [data-action=fill-copy]'); if (b) b.disabled = !((st.paste || '').trim() || st.docs.some(x => (x.text || '').trim())); } return; }
   if (t.dataset.price) { const q = p.meta.quote = Object.assign({}, p.meta.quote || {}); q.in = Object.assign(priceIns(p), { [t.dataset.price]: t.value }); saveSoon(); const o = document.querySelector('#work .price-out'); if (o && JSON.stringify(q.in) !== JSON.stringify(q.ran || {})) { o.classList.add('stale'); const b = o.querySelector('[data-action=price-put]'); if (b) b.remove(); } if (e.type === 'input') priceSoon(p); return; }
-  if (t.dataset.fill) { fillState(p)[t.dataset.fill] = t.value; if (t.dataset.fill === 'paste') { const b = document.querySelector('#work [data-action=fill-copy]'); if (b) b.disabled = !(t.value.trim() || fill.docs.length); } return; }
+  if (t.dataset.fill) { fillState(p)[t.dataset.fill] = t.value; if (t.dataset.fill === 'reply') { const b = document.querySelector('#work [data-action=fill-check]'); if (b) b.disabled = !t.value.trim(); } if (t.dataset.fill === 'paste') { const b = document.querySelector('#work [data-action=fill-copy]'); if (b) b.disabled = !(t.value.trim() || fill.docs.length); } return; }
   if (t.dataset.fillItem != null) { if (e.type === 'change') { fill.items[+t.dataset.fillItem].on = t.checked; renderWork(); } return; }
   if (t.dataset.agree) {
     const a = Object.assign({}, p.meta.agreed || {}), k = t.dataset.agree;
@@ -5468,6 +5512,7 @@ function handleClick(e) {
   if (act === 'hs-yes' || act === 'hs-step' || act === 'hs-finish') { if (a.tagName !== 'A') e.preventDefault(); hsSaveAction(act, a.dataset.k); return; }
   if (act === 'table-all') { foldOpen[a.dataset.k] = !foldOpen[a.dataset.k]; renderWork(); return; }
   if (act === 'logo-clear') { logoSet(a.dataset.scope, null, ''); return; }
+  if (act === 'logo-change') { logoChange[a.dataset.scope] = true; logoRefresh(a.dataset.scope); return; }
   if (act === 'create') {
     const nw = { account: document.getElementById('w-account').value.trim(), mode: document.getElementById('w-mode').value, modeOther: (document.getElementById('w-modeOther') || {}).value || '', rollout: ROLLOUT_MODES.includes(document.getElementById('w-mode').value) ? document.getElementById('w-rollout').value : '' };
     if (nw.mode === 'prospect') { fadeSwap(() => { pendingNew = null; newPlan({ account: nw.account, mode: 'prospect', rollout: '', template: 'prospect', flow: seedFlow('prospect') }); renderAll(); }); return; }   // straight into the prospecting steps
@@ -6100,8 +6145,8 @@ function usageHtml() {
 var welcomeHs = null;   // the company picked on the welcome screen, before the plan exists
 function hsBarHtml() {
   if (!authHere()) return '';
-  if (!auth) return `<div class="hs-signin"><button class="btn primary" data-cmd="signin">Sign in with Google</button><span>Fills in the account from HubSpot as you type. Optional.</span></div>`;
-  return `<p class="hs-signed">Signed in as ${esc(auth.email)}. Company names and people come from HubSpot as you type.<button class="qs-more" data-cmd="signin">Sign out</button></p>`;
+  if (!auth) return `<div class="hs-signin"><button class="btn primary" data-cmd="signin">Sign in with Google</button><span>Optional. Lists their company and people from HubSpot as you type, and unlocks pricing. Nothing is saved to HubSpot.</span></div>`;
+  return `<p class="hs-signed">Signed in as ${esc(auth.email)}. Company names and people come from HubSpot as you type; nothing is saved to HubSpot.<button class="qs-more" data-cmd="signin">Sign out</button></p>`;
 }
 function hsLinkHtml(h) {
   if (!auth || !authHere()) return '';
@@ -7209,7 +7254,7 @@ function fillPrompt(p, withTranscript) {
     '  account: The ' + (px ? '' : 'customer ') + 'company name. Short text.',
     ...(px ? ['  csm: Everyone from FactorLab who was on the call, by name, like "John and Trey". Always answer. Short text.'] : ['  contact: Everyone from the customer\'s side who was on the call, by name, with their role if it was said. Always answer. Short text.']),
     ...(px ? [] : ['  mode: What the account needs this year. One of: ' + Object.keys(MODES).filter(k => k !== 'prospect').join(' | ') + '. Or your own short words.',
-      '  day1: The day the first workflow goes live, only if a date was agreed. A date, YYYY-MM-DD.']),
+      '  day1: Their launch day, the first day their crews start using it, only if a date was agreed. A date, YYYY-MM-DD.']),
     '  context: A short summary of the call: who was on it, what they want, what was agreed, what is still open. Text.'
   ];
   steps.forEach(st => {
@@ -7519,7 +7564,7 @@ function fillApply(p, items) {
 function fillHtml(p) {
   const st = fillState(p), docs = st.docs, hasText = docs.some(d => (d.text || '').trim()) || (st.paste || '').trim(), missing = stillMissing(p), answered = fillQuestions(p).qs.some(q => fillCurrent(q, p));
   const head = `<div class="sec-branch">From a call</div><div class="sec-head"><h2>Fill this plan from a call</h2></div>
-    <p class="sec-intro">For a call you had without the plan open, or several. Your own AI (ChatGPT, Claude, Gemini or Copilot) reads the transcript, checks a few things with you, then answers this plan's questions. You check every answer before it goes in. Nothing is sent from this page, and the transcript isn't saved.</p>
+    <p class="sec-intro"><b>Three steps, in order:</b> add the transcript, copy it into your AI, then paste its reply back here. For a call you had without the plan open, or several. Your own AI (ChatGPT, Claude, Gemini or Copilot) reads the transcript, checks a few things with you, then answers this plan's questions. You check every answer before it goes in. Nothing is sent from this page, and the transcript isn't saved.</p>
     ${answered && missing ? `<p class="fill-gap">This plan already has answers, so your AI is told what's there and fills the gaps. Another call coming? <button class="qs-more" data-action="fill-missing">Copy what's still missing</button> to bring with you.</p>` : ''}`;
   if (st.items) {
     const order = ['Account basics'].concat(fillQuestions(p).steps.map(x => x.s.title), ['Price this deal (FactorLab only)', 'Notes to sort']), groups = [];
@@ -7540,7 +7585,7 @@ function fillHtml(p) {
   }
   return head + `
     <div class="fill-step-card"><div class="fill-num">1</div><div class="fill-main">
-      <div class="field-label">Add the transcript</div>
+      <div class="field-label">First, add the transcript</div>
       <div class="help">Had more than one call with them? Add each one and give it its date. The newest call wins where they differ.</div>
       <label class="fill-drop" data-drop="docs"><input type="file" data-fill-file="docs" multiple accept=".txt,.vtt,.srt,.md,.rtf,.docx,.csv,.json,text/*" hidden>Drop transcript files here, or <u>choose files</u>. Zoom, Teams, Granola and Word files all work. Add their own documents too, like a strategic plan, so the plan uses their words.</label>
       ${docs.filter(d => !d.pasted).length ? `<div class="fill-calls">${docs.map((d, i) => d.pasted ? '' : `<div class="fill-call"><span class="fill-doc">${esc(d.name)} <small>${Math.max(1, Math.round(d.text.length / 1000))}k characters</small><button class="x" data-action="fill-remove-doc" data-idx="${i}" title="Remove">&times;</button></span>
@@ -7553,7 +7598,7 @@ function fillHtml(p) {
       <button class="qs-more" data-action="fill-add-call" style="margin-top:8px">+ Paste another call</button>
     </div></div>
     <div class="fill-step-card"><div class="fill-num">2</div><div class="fill-main">
-      <div class="field-label">Copy it into your AI</div>
+      <div class="field-label">Then copy it into your AI</div>
       <div class="help">Paste it into ChatGPT, Claude, Gemini or Copilot and send. It asks you up to five quick questions, one at a time (who was on the call first), then gives you a box of code. Answer in a few words, or reply “just give me the code”. Use your company account if you have one, since the call has customer details in it.</div>
       <div class="fill-actions"><button class="btn primary" data-action="fill-copy" ${hasText ? '' : 'disabled'}>Copy for your AI</button><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">Open ChatGPT</a><a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a><button class="btn ghost" data-action="fill-copy-q">Copy the questions only</button></div>
       ${st.copied ? `<div class="fill-ok">${esc(st.copied)}</div>` : ''}
@@ -7561,12 +7606,12 @@ function fillHtml(p) {
       <div class="help" style="margin-top:8px">If your AI says the message is too long, attach the transcript file there instead, then paste “the questions only”.</div>
     </div></div>
     <div class="fill-step-card"><div class="fill-num">3</div><div class="fill-main">
-      <div class="field-label">Paste the AI's reply</div>
-      <div class="help">When your AI gives you the code box at the end of its chat, copy it and paste it here.</div>
+      <div class="field-label">Last, paste the AI's reply</div>
+      <div class="help">Do this after step 2: when your AI gives you the code box at the end of its chat, copy it and paste it here. Not the transcript, that goes in step 1.</div>
       <textarea data-fill="reply" placeholder="Paste the code box here (pasting its whole reply works too)" style="min-height:110px">${esc(st.reply)}</textarea>
       <label class="fill-drop small" data-drop="reply"><input type="file" data-fill-file="reply" accept=".json,.txt,text/*,application/json" hidden>If it gave you a file instead, drop it here or <u>choose it</u>.</label>
       ${st.err ? `<div class="fill-err">${esc(st.err)}</div>` : ''}
-      <div class="fill-actions"><button class="btn primary" data-action="fill-check">Check the answers</button></div>
+      <div class="fill-actions"><button class="btn primary" data-action="fill-check" ${(st.reply || '').trim() ? '' : 'disabled'}>Check the answers</button></div>
     </div></div>
     <div class="sec-foot"><button class="btn ghost" data-goto="basics">Back to the plan</button><span></span></div>`;
 }
@@ -7587,14 +7632,15 @@ function fillClick(act, a, p) {
   }
   if (act === 'fill-check') {
     let obj;
-    try { obj = fillParse(st.reply); } catch (e) { st.err = e.message === 'cut off' ? 'The reply looks cut off before the end. Ask your AI to send the whole answer again in one code block, then paste it here.' : 'That doesn’t look like the AI’s answers. Copy its whole reply, including the part in the code block, and paste it again.'; renderWork(); return; }
+    try { obj = fillParse(st.reply); } catch (e) { st.err = e.message === 'cut off' ? 'The reply looks cut off before the end. Ask your AI to send the whole answer again in one code block, then paste it here.' : !/[{}]/.test(st.reply) ? "This box is for your AI's reply, not the transcript. Put the transcript in step 1, press Copy for your AI in step 2 and paste it into ChatGPT or Claude, then paste back the code box it gives you." : 'That doesn’t look like the AI’s answers. Copy its whole reply, including the part in the code block, and paste it again.'; renderWork(); return; }
     st.err = ''; st.items = fillItems(p, obj); renderWork(); window.scrollTo(0, 0); return;
   }
   if (act === 'fill-tick') { st.items.forEach(it => it.on = !!a.dataset.on); renderWork(); return; }
   if (act === 'fill-back') { st.items = null; renderWork(); return; }
   if (act === 'fill-apply') {
     const r = fillApply(p, st.items);
-    fillDone = 'Added ' + r.n + ' answer' + (r.n === 1 ? '' : 's') + ' from the call.' + (r.sorted ? ' ' + r.sorted + ' went to Notes to sort.' : '') + ' Go through each step to check them.';
+    fillDone = 'Added ' + r.n + ' answer' + (r.n === 1 ? '' : 's') + ' from the call.' + (r.sorted ? ' ' + r.sorted + ' went to Notes to sort.' : '');
+    if (r.n) p.meta.filled = localIso(new Date());
     fill = null; saveSoon(); currentSec = 'basics'; renderAll(); window.scrollTo(0, 0);
   }
 }
