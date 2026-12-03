@@ -713,6 +713,19 @@ html, body { overscroll-behavior-x: none; }   /* a sideways trackpad swipe moves
 .fill-next-act span { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .vis { display: inline-block; margin-left: 8px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 1.7; letter-spacing: .02em; text-transform: none; vertical-align: 1px; white-space: nowrap; cursor: help; }
 .vis.on { background: var(--green-soft); color: var(--green); }
+.vis.head { background: #fbefd6; color: #8a5a00; }
+[data-theme="dark"] .vis.head { background: #3a2c12; color: #f0c069; }
+.head-strip { border: 1px solid #ecd9ae; background: #fdf8ec; border-radius: 10px; padding: 10px 14px; margin: 0 0 18px; display: grid; gap: 8px; }
+[data-theme="dark"] .head-strip { background: #241d10; border-color: #4a3a1c; }
+.head-strip > div { display: grid; gap: 2px; }
+.head-l { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #8a5a00; }
+[data-theme="dark"] .head-l { color: #f0c069; }
+.head-strip b { font-size: 15px; line-height: 1.35; }
+.head-own, .head-std { font-size: 12px; color: var(--muted); }
+.head-own { color: var(--green); }
+.fin-heads { border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin: 0 0 18px; background: var(--surface); display: grid; gap: 10px; }
+.fin-head { display: grid; gap: 2px; }
+.fin-head b { font-size: 15px; line-height: 1.35; }
 .vis.off { border: 1px dashed var(--line); color: var(--faint); font-weight: 500; }
 .logo-ok { font-size: 12.5px; color: var(--green, #2e7d4f); font-weight: 600; margin-right: auto; }
 .logo-prev .qs-more { margin: 0 0 0 auto; }
@@ -1285,6 +1298,11 @@ const MS_OLD_DEFAULT = {
    PROOF: what would tell them it worked, in their words, tagged as a number we'll track or something they'll see
    and hear. SEEN: what they've seen or said so far, with who and when: stories and quotes, never dollar figures. */
 const PROOF_KINDS = ['', "A number we'll track", "Something they'll see and hear"];
+/* The two questions behind the headlines, on Their goal (customer plans), The objective (Flintco plans) and Their top three (prospects). */
+const PAIN_FIELDS = () => [
+  { key: 'pain', label: "What's getting in their way, in a few words", type: 'text', placeholder: 'e.g. Your foremen fill out the form, but nobody talks it through.', help: "Written to them, the way you'd say it back, in their words. It leads a page headline, so keep it under 120 characters.", fillMust: true, fill: 'One short sentence written to them ("Your crews..."), built from what someone on their side said gets in the way today. Under 120 characters. Their words, not ours: no slogans, no three-part lists, no "turn every", "unlock" or "empower". If nobody on their side said it, leave the answer empty and ask about it in followups.' },
+  { key: 'cost', label: 'What it costs them today', type: 'text', placeholder: 'e.g. foremen spend 30 minutes on a plan nobody reads', help: 'Time, rework, people stretched thin, or a number they said. Only what they told you; it goes in a headline too.', fill: 'Only what someone on their side said it costs them today: time, rework, people stretched thin, or a number with what it counts. Under 120 characters. Never estimate; leave it out if nobody said.' }
+];
 const PROOF_FIELD = () => ({ key: 'proof', label: "They'll call this worth it when (their words)", type: 'table',
   help: 'What would tell them this worked. A number or something they will see and hear both count.',
   columns: [{ key: 'what', label: 'What they said', width: '36%', multi: true }, { key: 'about', label: "What it's about", width: '20%', multi: true }, { key: 'kind', label: 'Kind', width: '30%', type: 'select', options: PROOF_KINDS }, { key: 'when', label: 'By when', width: '16%', type: 'select', options: ['', 'In 2 weeks', 'By day 30', 'This year'] }],
@@ -1313,11 +1331,13 @@ const SECTIONS = [
     fields: [
       { key: 'words', label: 'Their goal, in their words', type: 'textarea', placeholder: 'Quote them as closely as you can.' },
       { key: 'wordsAbout', label: "What it's about, for someone who wasn't on the call", type: 'text', placeholder: 'Only if their words point at something they don\'t name, like "the issue" or "that job"', help: 'One short line. It prints under their goal, so a boss who reads the plan knows what they meant.', fill: 'Only when their goal points at something it does not name ("the issue", "that job", "it"): one short sentence saying what, from the transcript.' },
+      ...PAIN_FIELDS(),
+      PROOF_FIELD(),
       { key: 'test30', label: 'The 30-day test: at the end of 30 days, what will tell us this worked?', type: 'textarea', placeholder: 'e.g. three good examples on record, and a baseline we both trust' },
       { key: 'plate', label: "Work we'll take off their plate", type: 'list', placeholder: 'e.g. building the monthly report by hand' },
-      { key: 'priorities', label: 'Priorities they already have', type: 'list', placeholder: 'e.g. stronger planning, earlier leadership action' },
-      PROOF_FIELD()
+      { key: 'priorities', label: 'Priorities they already have', type: 'list', placeholder: 'e.g. stronger planning, earlier leadership action' }
     ],
+    show: 6,
     leaves: d => [
       d.words && '"' + trunc(d.words, 46) + '"',
       d.test30 && 'In 30 days: ' + d.test30,
@@ -1937,6 +1957,7 @@ const SECTIONS = [
     ],
     fields: [
       { key: 'objective', label: 'The objective, in one or two sentences', type: 'textarea', placeholder: 'e.g. This year we will simplify and improve the critical systems we use to manage safety and construction risk.' },
+      ...PAIN_FIELDS(),
       { key: 'helps', label: 'FactorLab will help them', type: 'checks', options: ['Lighten the load of safety and compliance work', 'Bring daily safety work into fewer systems', 'Grow workforce and trade partner participation', 'Get better information from everyday work', 'Benchmark the quality, frequency and consistency of critical activities', 'Find the project practices that produce stronger execution', 'Turn those practices into their own standards', 'Use project, trade partner, incident and field information to improve decisions and training'] },
       { key: 'priorities', label: 'Their existing priorities this supports', type: 'list', placeholder: 'e.g. stronger planning discipline, earlier leadership action' },
       PROOF_FIELD()
@@ -2393,6 +2414,7 @@ SECTIONS.push(
     hint: 'Write their words as full statements; they print without the question. Something else, like permits or inspections? Pick Another option at the bottom.',
     ask: ['Which of these costs them the most today?', 'If they could fix one by spring, which would it be?'],
     fields: [{ key: 'areas', label: 'Pick up to three', type: 'checks', options: PX_AREAS.filter(a => !a.retired).map(a => a.pain), fill: 'Only areas they said matter to them. Match what they said to the six above wherever one fits, even when they named a form, a task or a tool rather than a problem: ask what the problem behind it is (a form that is too complicated, or that crews rush through, is paperwork getting in the way of planning). Use your own short words only for something none of the six covers. Put the one they spent the most time on, or said costs them the most, first: it leads their plan. If they never ranked them, give your best order and ask in step 1.' },
+      ...PAIN_FIELDS(),
       { key: 'moment', label: 'What did they say that stuck with you? Their exact words.', type: 'textarea', placeholder: 'The line that shows what this costs them today. It goes on the cover of their plan, in quote marks.', fillMust: true, fill: 'Every call has a line worth quoting. Copy one or two whole sentences a customer said (never FactorLab), word for word: the line that best shows what this costs them today. Pick a line the transcript wrote down correctly. Under 30 words if you can. Exact words only: no fixing or shortening inside the line.' },
       { key: 'momentWhy', label: "What it's about, for someone who wasn't on the call", type: 'text', placeholder: 'e.g. a problem last Friday that four observation cards had flagged, read a day late', help: 'One short line. It prints under the quote, so a boss who reads the plan knows what the issue or problem was.', fillMust: true, fill: 'One short sentence saying what the line is about, so someone who was not on the call understands it: what the issue, problem or "that" was, and when, if said. Only what the transcript says, like "A problem on one of their jobs last Friday that four observation cards had already flagged, but nobody read them until Saturday".' },
       { key: 'momentWho', label: 'Who said it', type: 'text', placeholder: 'e.g. Sam, safety lead', fillMust: true, fill: 'Their first name, and their role if it was said. If the transcript only says "Speaker 1", ask in step 1.' }],
@@ -2908,6 +2930,8 @@ function readyChecks(plan) {
     { id: 'proof', label: "They've said what would tell them it worked, and each one says a number or something they'll see and hear", ok: proofRows.length > 0 && proofRows.every(r => r.kind), tip: proofRows.some(r => !r.kind) ? 'Pick a kind for each one' : '', sec: proofSec },
     ...(seenRows.length ? [{ id: 'seenwords', label: "What they've seen is in their words, not dollar figures or percentages", ok: !seenBad, tip: seenBad ? 'Check "' + trunc(seenBad.what, 50) + '"' : '', sec: seenSec }] : []),
     (() => { const fl = vagueFlags(plan); return { id: 'pxClear', label: "Everything on their copy makes sense to someone who wasn't on the call", ok: !fl.length, tip: fl.length ? `"${fl[0].hit}" in ${fl[0].label}: say what it was, or fill in what it's about.` + (fl.length > 1 ? ` ${fl.length - 1} more after this one.` : '') : '', sec: fl.length ? fl[0].sec : 'basics' }; })(),
+    (() => { const ps = plan.meta.template === 'prospect' ? 'pxTop' : vis.includes('goal') ? 'goal' : 'fcObjective'; return { id: 'pxPain', label: "What's getting in their way is written in their words (it leads the page 1 headline)", ok: !!hlOk(d(ps).pain), tip: String(d(ps).pain || '').trim() && !hlOk(d(ps).pain) ? 'Keep it under 120 characters so it fits a headline' : '', sec: ps }; })(),
+    (() => { const hit = headTells(plan); return { id: 'pxHuman', label: 'The headlines read like a person wrote them, not a slogan', ok: !hit, tip: hit ? `"${hit.hit}" in ${hit.where}: say it the way you would on the phone.` : '', sec: hit ? hit.sec : 'basics', shows: 'basics' }; })(),
     { id: 'verified', label: 'No placeholder numbers or unverified marketing figures (tick it under More details in Account basics)', ok: !!plan.meta.verified, sec: 'basics' }
   ].filter(c => { const k = c.shows || c.sec; return (plan.meta.template === 'prospect' ? c.id.startsWith('px') || c.id === 'verified' : true) && (k === 'basics' || visibleSections(plan).some(s => s.key === k)); });
 }
@@ -3739,6 +3763,7 @@ function sectionHtml(p, s) {
     ${s.intro ? `<p class="sec-intro">${esc(s.intro)}</p>` : ''}`;
   html += askBoxHtml(p, s);
   if (s.hint) html += `<div class="hint">${esc(s.hint)}</div>`;
+  html += headStripHtml(p, s.key);
   if (s.key === 'milestones') {
     const phases = d.phases || {};
     const now = PHASES.findIndex(ph => (phases[ph.key] || []).some(m => !m.done));
@@ -4146,6 +4171,7 @@ const VIS_OFF = new Set('advocacy.asks advocacy.fans advocacy.who align.date ali
 const VIS_SHAPES = new Set(['pxNext.segment']);
 function visTag(sec, key, internal) {
   const k = (String(sec).startsWith('own-') ? 'own' : sec) + '.' + key;
+  if (HEAD_TAG[k]) return `<span class="vis head" title="This answer goes into a headline on their copy.">${HEAD_TAG[k]}</span>`;
   if (VIS_SHAPES.has(k)) return '<span class="vis on" title="Not printed, but it changes what their pages lead with.">Shapes their copy</span>';
   if (VIS_ON.has(k)) return '<span class="vis on" title="Your answer here can appear on what they receive.">On their copy</span>';
   if (internal) return '';
@@ -4287,12 +4313,19 @@ function tailorHtml(p, checks) {
   return `<div class="fin-tailor"><div class="fin-h">Before you send it, about 15 minutes · ${done} of ${of} done · tap a line to fix it</div>
     <ul class="ready-list">${items.map(c => `<li><span class="mark ${c.ok ? 'ok' : c.ok === false ? 'no' : 'look'}">${c.ok ? '&#10003;' : ''}</span><button ${c.act ? `data-action="${c.act}"` : `data-goto="${esc(c.sec)}"`}>${esc(c.label)}${c.ok === false && c.tip ? `<span class="ready-tip">${esc(c.tip)}</span>` : ''}</button></li>`).join('')}</ul></div>`;
 }
+/* Their headlines, all together, before it goes out (Trey, Dec 3, 2026): each one says whether it's built from their answers, and jumps to the step that sets it. */
+function finishHeadsHtml(p) {
+  const hs = headsOf(p); if (!hs.length) return '';
+  const px = p.meta.template === 'prospect', home = n => px ? (n === 3 || n === 4 ? '' : 'pxTop') : ({ 1: p.data.goal ? 'goal' : 'fcObjective', 2: 'owners', 3: p.data.goal ? 'goal' : 'fcObjective', 4: 'milestones' })[n];   // n: which of the four pages
+  return `<div class="fin-heads"><div class="field-label">Their headlines</div>${hs.map(h => { const k = home(h.id), ok = k && (k === 'pxTop' || sectionByKey(k, p)) && navOrder(p).includes(k) || k === 'pxTop'; return `<div class="fin-head"><span class="head-l">Page ${h.n}</span><b>${h.big ? h.head.replace(/<br>/g, ' ') : esc(h.head)}</b><span class="${h.own ? 'head-own' : 'head-std'}">${h.own ? 'From your answers' : 'A starting line'}${!h.own && ok ? ` · <button class="qs-more" data-goto="${esc(k)}">Make it theirs</button>` : ''}</span></div>`; }).join('')}</div>`;
+}
 function finishHtml(p) {
   const px = p.meta.template === 'prospect', order = navOrder(p), checks = readyChecks(p), ok = checks.filter(c => c.ok).length;
   return `<div class="sec-branch">Last step</div>
   <div class="sec-head"><h2>Finish the plan</h2></div>
   <p class="sec-intro">Look it over, then pick what to do with it.</p>
   ${px ? tailorHtml(p, checks) : ''}
+  ${finishHeadsHtml(p)}
   <p style="margin:0 0 14px"><button class="btn" data-action="present-theirs">Look at the final plan</button> <span class="help" style="display:inline">Opens their copy. Untick Customer view at the top to see ours.</span></p>
   <div class="aud-pick fin-pick">
     <button class="aud" data-cmd="pdf-customer"><b>Send to the ${px ? 'prospect' : 'customer'}</b><span>Save their copy as a PDF, ready to send.</span></button>
@@ -4915,7 +4948,64 @@ function npQuote(s) {
   if (s.length > 420) s = (s.match(/^(.*?[.!?]){1,2}/) || [s.slice(0, 420)])[0].trim();
   return `<div class="np-q ${s.length > 240 ? 's' : s.length > 140 ? 'm' : ''}">"${esc(s)}"</div>`;
 }
-function npPage(n, kicker, head, sub, body, big) { return { kicker: String(n).padStart(2, '0') + ' / ' + kicker, head, sub, body, big }; }   // big: the head is HTML already escaped, set larger (the prospect's pages)
+/* ---------- Page headlines from their call (Trey, Dec 3, 2026) ----------
+   The headline on each page of their copy is built from what they told us, not a slogan: their problem in their
+   words, then where it leads (their numbers, their date, their people). When the plan doesn't have those answers
+   yet, a fallback line is picked from what the plan does hold (their top problem, what the account needs, paper or
+   digital, their numbers). Lines are never random: the plan's facts decide, and between two lines that fit equally
+   the plan's ID decides, so the same plan always reads the same and two similar companies don't match word for word.
+   A headline never makes up a number, a name or a date. Draft words by Trey and Claude; Trey edits them here. */
+function hlHash(s) { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
+function hlPick(p, slot, opts) {   // opts: [[2 = uses their specifics, 1 = general, 0 = doesn't apply, text]]
+  const ok = opts.filter(o => o[0] && o[1]), top = ok.filter(o => o[0] === 2), pool = top.length ? top : ok;
+  return pool.length ? pool[hlHash(p.id + '|' + slot) % pool.length][1] : '';
+}
+function hlSent(x) { x = String(x || '').trim().replace(/\s+/g, ' ').replace(/^["“']+|["”']+$/g, ''); if (!x) return ''; x = npCap(x); return /[.!?]$/.test(x) ? x : x + '.'; }
+function hlLow(x) { x = String(x || '').trim().replace(/[.!?]+$/, ''); return /^[A-Z][a-z]/.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x; }
+function hlOk(x, n) { x = String(x || '').trim().replace(/\s+/g, ' '); return x && x.length <= (n || 120) ? x : ''; }   // too long for a headline: stays in the builder
+function hlDay(iso) { const [y, mo, d] = String(iso || '').split('-').map(Number); return y && mo && d ? new Date(y, mo - 1, d).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) : ''; }
+/* Prospect page 1 when they haven't said it in their own words yet: by the problem they picked first. */
+const PX_HEAD = {
+  pxPaper: c => [[1, 'Your crews plan every morning. Right now the form gets more attention than the talk.'], [c.paper ? 2 : 0, 'The plan lives on paper and the talk is over in a minute. That talk is where the real planning happens.']],
+  pxChange: c => [[1, 'The plan gets made first thing. By mid-morning the job looks different, and the plan hasn\'t caught up.'], [1, 'Your crews plan the morning well. The afternoon is where the plan and the work drift apart.']],
+  pxLate: c => [[1, 'Your crews see problems coming. It takes too long for that to reach the people who can act on it.'], [c.crews ? 2 : 0, `You have ${c.crews} foremen spotting warning signs every day. Getting that to your leaders the same day is the next step.`]],
+  pxObserve: c => [[1, 'People on your jobs notice things every day. Getting more of them to speak up, with detail, is where to start.'], [1, 'The observations come in. The next step is making each one worth acting on.']],
+  pxLessons: c => [[1, 'A crew figures something out on one job, and the next job starts from scratch.'], [c.crews ? 2 : 0, `You have ${c.crews} foremen learning something every week. Right now it stays on the job where it happened.`]],
+  pxBench: c => [[1, 'You have more crews than seasoned foremen. Your best ones can bring the newer ones along.'], [1, 'Your strongest foremen plan well. The newer ones need to hear how they do it.']]
+};
+/* Prospect page 2 when they haven't said what it costs them: by the problem they picked first. */
+const PX_HEAD2 = {
+  pxPaper: "The plans get done. Making the talk count is where you'll see the difference.",
+  pxChange: "Your crews plan well at the start of the day. Keeping the plan current is where you'll see the difference.",
+  pxLate: "The warning signs are there. Getting them to your leaders the same day is where you'll see the difference.",
+  pxObserve: "People are noticing. Getting more of them to speak up, in detail, is where you'll see the difference.",
+  pxLessons: "Good lessons are already happening. Getting them to the next crew is where you'll see the difference.",
+  pxBench: "You have good foremen. Helping them teach the newer ones is where you'll see the difference."
+};
+/* Which headline each answer sets, for the gold tag beside the question. */
+const HEAD_TAG = { 'goal.pain': 'Page 1 headline', 'goal.cost': 'Page 1, under the headline', 'goal.proof': 'Page 3 headline', 'fcObjective.pain': 'Page 1 headline', 'fcObjective.cost': 'Page 1, under the headline', 'fcObjective.proof': 'Page 3 headline', 'pxTop.pain': 'Page 1 headline', 'pxTop.cost': 'Page 2 headline' };
+/* The live line on a step: which headline of their copy this step feeds, and what it says right now. */
+const HEAD_STEPS = { goal: [1, 3], fcObjective: [1, 3], scope: [2], owners: [2], targets: [3], milestones: [4], pxToday: [1], pxTop: [1, 2] };
+/* Words that make a line sound machine-written (Scott F, Dec 3: "I can always tell when stuff is written by AI"). */
+const AI_TELLS = /\b(turn(s|ing)? every|unlock\w*|empower\w*|seamless\w*|journey|game[- ]?changer|elevat\w+|supercharg\w*|leverag\w+|unleash\w*|revolutioni[sz]\w*|synerg\w*|holistic|robust|transformative|visible action)\b/i;
+const AI_TRIPLET = /^\s*(?:[A-Z][a-z]+(?: [a-z]+){0,2}\. ){2}[A-Z][a-z]+(?: [a-z]+){0,2}\.\s*$/;   // "Better plans. Faster learning. Visible action."
+function headTells(p) {
+  const px = p.meta.template === 'prospect', sec = px ? 'pxTop' : (p.data.goal ? 'goal' : 'fcObjective'), g = p.data[sec] || {};
+  for (const [k, l] of [['pain', "What's getting in their way"], ['cost', 'What it costs them today']]) { const m = String(g[k] || '').match(AI_TELLS); if (m) return { hit: m[0], where: l, sec }; }
+  for (const h of headsOf(p)) { const t = String(h.head || '').replace(/<br>/g, ' ').replace(/&[a-z#0-9]+;/g, "'"); const m = t.match(AI_TELLS) || (AI_TRIPLET.test(t) ? [t] : null); if (m) return { hit: m[0], where: 'the page ' + h.n + ' headline', sec }; }
+  return null;
+}
+let headCollect = null;
+function headsOf(p) { headCollect = []; try { presentHtml(p, true); } catch (e) {} const h = headCollect; headCollect = null; return h; }
+function headStripHtml(p, sec) {
+  const want = HEAD_STEPS[sec]; if (!p || !want) return '';
+  const hs = headsOf(p).filter(h => want.includes(h.id)); if (!hs.length) return `<div id="headStrip" data-sec="${esc(sec)}" hidden></div>`;   // filled in as soon as there's a headline
+  return `<div class="head-strip" id="headStrip" data-sec="${esc(sec)}">${hs.map(h => `<div><span class="head-l">Page ${h.n} headline right now</span><b>${h.big ? h.head.replace(/<br>/g, ' ') : esc(h.head)}</b>${h.own ? '<span class="head-own">From your answers</span>' : `<span class="head-std">A starting line. ${esc(h.need || 'Answer the questions marked with a gold tag to make it theirs.')}</span>`}</div>`).join('')}</div>`;
+}
+let headTimer = 0;
+function headSoon() { clearTimeout(headTimer); headTimer = setTimeout(() => { const el = document.getElementById('headStrip'), p = cur(); if (el && p) { const h = headStripHtml(p, el.dataset.sec); if (h) el.outerHTML = h; } }, 250); }
+const HEAD_PAGE = { 'What we heard': 1, 'Where you stand': 2, 'How to close the gaps': 3, 'Where FactorLab fits': 4, 'The shared goal': 1, 'How it will work': 2, "How we'll know it's working": 3, 'Owners and next steps': 4 };   // which of the four pages, whatever number it prints as
+function npPage(n, kicker, head, sub, body, big, own, need) { if (headCollect) headCollect.push({ n, id: HEAD_PAGE[kicker] || n, head, big, own: !!own, need }); return { kicker: String(n).padStart(2, '0') + ' / ' + kicker, head, sub, body, big }; }   // big: the head is HTML already escaped, set larger (the prospect's pages)
 const npCap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 const npAn = n => /^(8|11|18)$/.test(String(n)) ? 'an' : 'a';
 
@@ -4954,7 +5044,7 @@ function prospectPages(p, customer) {
   const score = +t.score || 0, target = +t.target || 0, worth = String(t.worth || '').trim().replace(/^"|"$/g, ''), together = +t.together || 0;
   const moment = String(top.moment || '').trim().replace(/^["“]|["”]$/g, ''), momentWho = npFit(top.momentWho, 70).replace(/[.]+$/, '');
   const working = (t.working || []).filter(r => (r.what || '').trim());
-  if (customer && !worth && !t.doing && !score && !target && !together && !chosen.length && !extra.length && !working.length && !moment) return [{ title: 'Your ' + yr + ' plan', body: '<p class="doc-empty" style="margin-top:30px;font-size:15px">Your plan builds here as we talk it through.</p>' }];
+  if (customer && !worth && !t.doing && !score && !target && !together && !chosen.length && !extra.length && !working.length && !moment && !hlOk(top.pain) && !hlOk(top.cost)) return [{ title: 'Your ' + yr + ' plan', body: '<p class="doc-empty" style="margin-top:30px;font-size:15px">Your plan builds here as we talk it through.</p>' }];
   let n = 0;
 
   // Where they stand on each shift: the biggest gain (their #1 pick), a strength, in their top three, or not this year.
@@ -5002,7 +5092,10 @@ function prospectPages(p, customer) {
   if (extra.length) b1 += `<p class="np-note">Also on your list: ${esc(extra.map(x => npFit(x, 60)).filter(Boolean).join(', '))}.</p>`;
   if (!b1 && t.doing) b1 = `<div class="pz-worth solo"><div class="np-lab">Where your planning stands today</div><p>${esc(t.doing === 'Not yet' ? "Your crews don't talk through a plan before work yet." : 'Today: ' + t.doing.toLowerCase() + ' talk through a plan before work.')}</p></div>`;   // a sparse plan still says something to them
   if (!b1) b1 = customer ? '' : '<p class="doc-empty">Fill in Where they are today and Their top three.</p>';
-  pages.push(npPage(++n, 'What we heard', pzEsc2(gapA ? gapA.hook : "Here's what we heard, and where we'd start."), sub1, b1, true));
+  const painP = hlOk(top.pain), costP = hlOk(top.cost);
+  const h1 = painP ? hlSent(painP) + (score && target ? ` You rated your crews' planning talks ${npAn(score)} ${score} and want ${npAn(target)} ${target}.` : '')
+    : hlPick(p, 'px1', [[score && target ? 2 : 0, `You rated your crews' planning talks ${npAn(score)} ${score} out of 10 and want ${npAn(target)} ${target}. Here's what closes that gap.`]].concat(gapA && PX_HEAD[gapA.key] ? PX_HEAD[gapA.key]({ crews, paper: t.system === 'Paper' }) : [[1, gapA ? gapA.hook : "Here's what we heard, and where we'd start."]]));
+  pages.push(npPage(++n, 'What we heard', pzEsc2(h1), sub1, b1, true, !!painP, "Add What's getting in their way on Their top three to lead with their words."));
 
   // ---- 02 Where you stand: what we heard next to what the best planners do ----
   if (shown.length || !customer) {
@@ -5033,9 +5126,9 @@ function prospectPages(p, customer) {
     let b2 = !order.length ? `<div class="pz-empty"><b>Nothing for this page yet.</b> It compares what they told us about the areas they picked with what the best teams do, so it needs at least one of the six areas in Their top three. Their copy leaves this page out until then.</div>` : `<div class="pz-sch"><span></span><span>What we heard from you</span><span>What the best teams do</span></div>`
       + order.map((s, i) => { const st = status(s.key); return `<div class="pz-scr ${st}"><div><div class="pz-nm">${esc(s.label)}</div><span class="pz-pill ${st}">${SL[st]}</span>${focus[s.key].length ? `<div class="pz-picked">You picked: ${esc(focus[s.key].map(a => a.goal.charAt(0).toLowerCase() + a.goal.slice(1)).join('; '))}</div>` : ''}</div><div class="pz-heard">${hs[i].html}</div><div class="pz-best">${esc(best(s))}</div></div>`; }).join('');
     if (tiles.length) b2 += `<div class="np-l">Your numbers</div><div class="pz-stats pz-own" style="grid-template-columns:repeat(${tiles.length},minmax(0,1fr))">${tiles.map(([v, t]) => `<div class="pz-st"><div class="pz-v">${esc(v)}</div><div class="pz-t">${esc(t)}</div></div>`).join('')}</div>`;
-    const head2 = gapA ? gapA.gain : anyStrong ? 'You already have good habits to build on.' : "Here's where you stand.";
+    const head2 = costP ? hlSent(costP) + " That's the place to start." : gapA ? (PX_HEAD2[gapA.key] || gapA.gain) : anyStrong ? 'You already have good habits to build on.' : "Here's where you stand.";
     const sub2 = 'Better planning, learning and leadership set the best teams apart. Here\'s what you told us, next to what those teams do.';
-    pages.push(npPage(++n, 'Where you stand', pzEsc2(head2), sub2, b2, true));
+    pages.push(npPage(++n, 'Where you stand', pzEsc2(head2), sub2, b2, true, !!costP, 'Add What it costs them today on Their top three to lead with it.'));
   }
 
   // ---- 03 Three moves to start this week (best practices that don't assume SmartTagIt, Brian) ----
@@ -5057,7 +5150,7 @@ function prospectPages(p, customer) {
     const st2 = stats.slice(0, 2);
     if (st2.length) b3 += `<div class="pz-stats" style="grid-template-columns:repeat(${st2.length},minmax(0,1fr))">${st2.map(s => { const [v, tx] = split(s[0]); return `<div class="pz-st">${v ? `<div class="pz-v">${esc(v)}</div>` : ''}<div class="pz-t">${esc(tx)}${s[1] ? ' <i>(source to confirm)</i>' : ''}</div></div>`; }).join('')}</div><p class="np-note">Source: ${esc(OUTLOOK.source)}.</p>`;
     if (extra.length) b3 += `<p class="np-note">Also on your list: ${esc(extra.map(x => npFit(x, 60)).filter(Boolean).join(', '))}. We'll cover it at our next meeting.</p>`;
-    pages.push(npPage(++n, 'How to close the gaps', pzEsc2(words + ' you can start this week.'), moves.length ? `You can do ${all} without new software. ${moves.length > 1 ? "They're" : "It's"} what the best teams do.` : '', b3, true));
+    pages.push(npPage(++n, 'How to close the gaps', pzEsc2(hlPick(p, 'px3', [[1, words + ' you can start this week.'], [1, words + ' your foremen can try on Monday.']])), moves.length ? `You can do ${all} without new software. ${moves.length > 1 ? "They're" : "It's"} what the best teams do.` : '', b3, true));
   }
 
   // ---- 04 Where FactorLab fits: introduce it, don't pitch it (Brian, Nov 18: the plan is walked through at the
@@ -5107,7 +5200,18 @@ function npCustomerPages(p, customer, ctx) {
     const nextUp = (sc.next || []).filter(Boolean);
     const firstBox = npFit(first, 150) || npFit(first1, 150), roomy = (goal.length + goalAbout.length) < 260;   // a long goal leaves less room under the cards
     b += `<div class="np-two">${firstBox && !first1 ? `<div><div class="np-l">Starting with</div><p>${esc(firstBox.replace(/[.]+$/, ''))}${sites1 && roomy ? ' at ' + esc(sites1) : ''}.</p></div>` : ''}<div><div class="np-l">Grow after the first review</div><p>${npFit(nextUp.join(', '), roomy ? 110 : 60) ? 'Next: ' + esc(npFit(nextUp.join(', '), roomy ? 110 : 60).replace(/[.]+$/, '')) + '. ' : ''}Use the first results to decide what to add, adjust or stop.</p></div></div>`;
-    pages.push(npPage(++n, 'The shared goal', 'Better plans. Faster learning. Visible action.', sub, b));
+    const g0 = has('goal') ? d('goal') : has('fcObjective') ? d('fcObjective') : {}, pain = hlOk(g0.pain), cost = npFit(g0.cost, 120);
+    const today1 = localIso(new Date()), day = m.day1 && m.day1 > today1 ? hlDay(m.day1) : '', next0 = npFit((sc.next || []).filter(Boolean)[0], 50), firstL = first1 ? hlLow(first1) : '';
+    const need = m.mode === 'other' ? 'other' : m.mode;
+    const after = { launch: day ? `Your crews start ${day}.` : "Here's how we change that in the first 30 days.", grow: next0 ? `Next is ${hlLow(next0)}.` : "Here's how we change that as you grow.", renew: "Here's how year two changes that.", recover: "Here's how we get back in rhythm." }[need] || "Here's how we change that this year.";
+    const h1 = pain ? hlSent(pain) + ' ' + after : hlPick(p, 'c1', ({
+      launch: [[day ? 2 : 0, `Your crews start ${day}. In the first 30 days we get every crew planning out loud, and agree on a baseline together.`], [1, 'In the first 30 days we get every crew planning out loud, and agree on a baseline together.'], [1, 'The first month is about one habit. Every crew talks through the plan before the work starts.']],
+      grow: [[firstL && next0 ? 2 : 0, `It's working on ${firstL}. Now we take what worked there to ${hlLow(next0)}.`], [1, "It's working with your first group. Now we take what worked there to the next one."], [1, "You've proven it with one group. The next one starts from what already works."]],
+      renew: [[1, "A year in. Here's what changed for your crews, and what you want out of year two."], [1, 'Year two starts from what your crews already do well.']],
+      recover: [[1, "Let's get your crews back in rhythm, one job at a time."], [1, 'We start with the crews that need the most help, and build from there.']]
+    })[need] || [[1, "Here's where we're headed together this year."]]);
+    const subC = cost ? 'What it costs today: ' + hlLow(hlSent(cost)).replace(/[.!?]*$/, '.') + ' ' : '';
+    pages.push(npPage(++n, 'The shared goal', h1, subC + sub, b, false, !!pain, "Add What's getting in their way on Their goal to lead with their words."));
   }
 
   // ---- 02 How it will work ----
@@ -5126,7 +5230,15 @@ function npCustomerPages(p, customer, ctx) {
     const tests = has('experiments') ? ((d('experiments').rows || []).map(r => npFit(r.question, 70)).filter(Boolean)) : [];
     let b = `<div class="np-colh"><span></span><span>Your workflow</span><span>How FactorLab supports it</span></div><div class="np-rows">${rows}</div>`;
     if (tests.length) b += `<div class="np-gate"><div class="np-lab">Check before we commit</div><div class="np-big">${esc(tests.slice(0, 3).join(' · '))}</div></div>`;
-    pages.push(npPage(++n, 'How it will work', 'Turn every planning talk into next-day action.', 'Your crews keep their workflow. We add a simple path from the conversation to follow-through.', b));
+    const rev = owners.find(o => o.customer && /pro planner|superintendent|safety (manager|champion|director|lead)/i.test(o.role || '')), revW = rev ? npFit(rev.customer, 40) : '', many = /,|&|\band\b/.test(revW);
+    const firstW = first ? npFit(hlLow(first), 60) : '';
+    const h2 = hlPick(p, 'c2', [
+      [firstW && revW ? 2 : 0, `Your crews keep doing ${firstW} the way they do now. ${revW} ${many ? 'read' : 'reads'} the plans each week and ${many ? 'coach' : 'coaches'} the crews that need it.`],
+      [firstW && !revW ? 2 : 0, `Your crews keep doing ${firstW} the way they do now. What changes is who hears the plan, and what happens next.`],
+      [revW && !firstW ? 2 : 0, `${revW} ${many ? 'read' : 'reads'} the plans each week and ${many ? 'coach' : 'coaches'} the crews that need it.`],
+      [1, 'Nothing changes for the crews on day one. What changes is who hears the plan, and what happens next.'],
+      [1, "Your crews plan the way they already do. Here's who reads the plans each week, and what they do with them."]]);
+    pages.push(npPage(++n, 'How it will work', h2, 'Your crews keep their routine. Below is who does what at each step.', b, false, !!(firstW || revW), 'Add the first workflow, or who reads the plans on Owners on both sides.'));
   }
 
   // ---- 03 How we'll know it's working ----
@@ -5141,7 +5253,13 @@ function npCustomerPages(p, customer, ctx) {
     const seen = val.seen.reduce((a, x) => (!a.length || a.join(' ').length + x.length <= 400) && a.length < 2 ? a.concat(x) : a, []), measured = val.measured.concat(val.results).map(x => npFit(x, 90)).filter(Boolean).slice(0, 3);
     const notes = [seen.length && `<b>Early signal:</b> ${esc(seen.join(' · '))}`, measured.length && `<b>Measured so far:</b> ${esc(measured.join('; '))}.`, npFit(value, 200) && `<b>Where we're aiming (a direction, not a promise):</b> ${esc(npFit(value, 200))}`, npFit(val.unproven[0], 200) && `<b>Not proven yet:</b> ${esc(npFit(val.unproven[0], 200))}.`].filter(Boolean);
     if (notes.length) b += `<div class="np-notes">${notes.map(x => `<p>${x}</p>`).join('')}</div>`;
-    pages.push(npPage(++n, "How we'll know it's working", 'Agree on what “working” looks like.', 'Measures we agreed to track. These are targets, not results yet.', b));
+    const pr0 = val.proof.map(r => hlOk(r.what, 110)).find(Boolean), ms0 = measures.find(r => r.baseline && npFit(r.measure, 60) && npFit(r.target, 20) && npFit(r.baseline, 20)), t30h = hlOk(t30, 100);
+    const h3 = pr0 ? `You'll know it's working when ${hlLow(pr0)}.` : hlPick(p, 'c3', [
+      [ms0 ? 2 : 0, ms0 ? `We'll track ${hlLow(ms0.measure)}, from ${ms0.baseline} today to ${ms0.target}.` : ''],
+      [t30h ? 2 : 0, `At day 30, we'll look for ${hlLow(t30h)}.`],
+      [1, "Here's how we'll both know it's working, and when we'll check."],
+      [1, 'We agree now on what good looks like, so nobody has to guess later.']]);
+    pages.push(npPage(++n, "How we'll know it's working", h3, 'Measures we agreed to track. These are targets, not results yet.', b, false, !!(pr0 || ms0 || t30h), "Add They'll call this worth it when on Their goal."));
   }
 
   // ---- 04 Owners and next steps ----
@@ -5159,7 +5277,11 @@ function npCustomerPages(p, customer, ctx) {
     if (ownersLine.length) b += `<p class="np-note"><b>Owners:</b> ${esc(ownersLine.join(' · '))}</p>`;
     if (run.length) b += `<div class="np-banner" style="margin-top:14px"><div class="np-lab">How we'll run it</div><div class="np-big sm">${esc(run.join(' '))}</div></div>`;
     if (!b) b = '<p class="doc-empty">Add owners and milestones in the builder.</p>';
-    pages.push(npPage(++n, 'Owners and next steps', m.day1 && before ? 'Clear the launch list first.' : "Here's what happens next.", m.day1 ? (before ? 'Day 1: ' + fmtDate(m.day1) + '. Confirm owners and readiness before launch.' : 'Day 1 was ' + fmtDate(m.day1) + '. Here is who does what next.') : 'Set Day 1 together, then work the list.', b));
+    const o0 = milestonesEdited(p) ? open.find(x => npFit(x.what, 70) && !/:/.test(x.what) && /\d/.test(x.when || '')) : null, w0 = o0 ? String(o0.when) : '';   // a milestone someone wrote, with a date
+    const h4 = o0 ? `First up: ${npFit(o0.what, 70).replace(/[.]+$/, '')} ${/^before /i.test(w0) ? hlLow(w0) : 'by ' + w0}.` : hlPick(p, 'c4', [
+      [gate.length ? 2 : 0, 'Clear the launch list first.'], [gate.length ? 2 : 0, 'A few things need to be in place before Day 1.'],
+      [1, "Here's what happens next and who owns each piece."], [1, "Here's what happens next."]]);
+    pages.push(npPage(++n, 'Owners and next steps', h4, m.day1 ? (before ? 'Day 1: ' + fmtDate(m.day1) + '. Confirm owners and readiness before launch.' : 'Day 1 was ' + fmtDate(m.day1) + '. Here is who does what next.') : 'Set Day 1 together, then work the list.', b, false, !!o0, 'Add Day 1 and the first milestones.'));
   }
   return pages;
 }
@@ -5331,7 +5453,7 @@ function renderAll() {
    EVENTS
    ========================================================= */
 let sideTimer = null;
-function sideSoon() { clearTimeout(sideTimer); sideTimer = setTimeout(() => { renderSide(); renderNav(); updateStepBar(); updateRemoveLink(); renderShare(); }, 150); }
+function sideSoon() { headSoon(); clearTimeout(sideTimer); sideTimer = setTimeout(() => { renderSide(); renderNav(); updateStepBar(); updateRemoveLink(); renderShare(); }, 150); }
 
 function go(sec) {
   builder = null; repick = false; fillDone = ''; if (calcOpen) { calcOpen = false; document.getElementById('calcBtn').classList.remove('on'); }
