@@ -1208,6 +1208,7 @@ table.grid td .other-box { margin-top: 4px; }
 .doc-page .pz-best { font-weight: 400 !important; }
 .doc-page .pz-quote, .doc-page .np-banner:not(.amber) { background: #0D84BF !important; border: 0 !important; }
 .doc-page .pz-tl:before { background: #2D2D4C !important; }
+.doc-page .cp-big { font-size: 54px; white-space: nowrap; } .doc-page .cp-big.l2 { font-size: 46px; } .doc-page .cp-big.l3 { font-size: 40px; } .doc-page .cp-big.l4 { font-size: 33px; }
 </style>
 </head>
 <body>
@@ -4174,7 +4175,7 @@ function calcPrintHtml() {
       <div><div class="cp-lab">What's in the price</div><table class="cp-lines"><tbody>${lines}</tbody>
         <tfoot><tr><td><b>Total a year</b></td><td>${esc(money(r.total))}</td></tr></tfoot></table>
         ${notes.map(n => `<p class="cp-note">${esc(n)}</p>`).join('')}</div>
-      <div class="cp-total"><div class="np-lab">Total a year</div><div class="cp-big">${esc(money(r.total))}</div>
+      <div class="cp-total"><div class="np-lab">Total a year</div><div class="cp-big ${cpBig(money(r.total))}">${esc(money(r.total))}</div>
         <div class="cp-row"><span>Total a month</span><b>${esc(money(r.monthly))}</b></div>
         <div class="cp-row"><span>Per user, per month</span><b>${esc(money(r.perUser))}</b></div></div>
     </div></div>
@@ -4792,7 +4793,7 @@ function pricePageOf(p, customer, n) {
   const body = `<div class="cp-grid">
       <div><div class="cp-lab">What's in the price</div><table class="cp-lines"><tbody>${lines}</tbody><tfoot><tr><td><b>Total a year</b></td><td>${esc(money(r.total))}</td></tr></tfoot></table>
         ${r.note ? `<p class="cp-note">${esc(r.note)}</p>` : ''}</div>
-      <div class="cp-total"><div class="np-lab">Total a year</div><div class="cp-big">${esc(money(r.total))}</div>
+      <div class="cp-total"><div class="np-lab">Total a year</div><div class="cp-big ${cpBig(money(r.total))}">${esc(money(r.total))}</div>
         <div class="cp-row"><span>Total a month</span><b>${esc(money(r.monthly))}</b></div>
         <div class="cp-row"><span>Per user, per month</span><b>${esc(money(r.perUser))}</b></div></div></div>`;
   return npPage(n, 'Pricing', esc(r.tier + ' plan for ' + users.toLocaleString('en-US') + ' users'), 'Pricing as of ' + fmtDate(String(q.at || r.read || '').slice(0, 10)) + '.', body, true);
@@ -5162,6 +5163,8 @@ function hlPick(p, slot, opts) {   // opts: [[2 = uses their specifics, 1 = gene
   const ok = opts.filter(o => o[0] && o[1]), top = ok.filter(o => o[0] === 2), pool = top.length ? top : ok;
   return pool.length ? pool[hlHash(p.id + '|' + slot) % pool.length][1] : '';
 }
+/* The big total in the navy box steps down a size as the number gets longer, so "$472,805.56" stays inside (Trey, Dec 4). */
+function cpBig(v) { const n = String(v || '').length; return n <= 8 ? 'l1' : n <= 10 ? 'l2' : n <= 12 ? 'l3' : 'l4'; }
 function hlSent(x) { x = String(x || '').trim().replace(/\s+/g, ' ').replace(/^["“']+|["”']+$/g, ''); if (!x) return ''; x = npCap(x); return /[.!?]$/.test(x) ? x : x + '.'; }
 function hlLow(x) { x = String(x || '').trim().replace(/[.!?]+$/, ''); return /^[A-Z][a-z]/.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x; }
 function hlOk(x, n) { x = String(x || '').trim().replace(/\s+/g, ' '); return x && x.length <= (n || 120) ? x : ''; }   // too long for a headline: stays in the builder
@@ -5170,9 +5173,9 @@ function hlDay(iso) { const [y, mo, d] = String(iso || '').split('-').map(Number
    of these is it closest to). The second half of the page 1 headline (Trey, Dec 3: Keith's "tell me something I
    don't know"; their problem shows we listened, the turn is the value). An opinion, never a promise or a number. */
 const PX_TURN = {
-  pxPaper: ['The two minutes of talk matter more than the form.', 'A short form and a real conversation beat a perfect form nobody talks through.'],
-  pxChange: ['A plan that gets a second look at lunch catches what the morning missed.', 'The plan should change when the work does, not just at 7 a.m.'],
-  pxLate: ['When a leader sees it the same day, the crew sees something happen.', 'Same-day eyes on the plan are what turn a warning into a fix.'],
+  pxPaper: ['The two minutes of talk matter more than the form.', 'A short form the crew talks through beats a perfect one nobody reads.'],
+  pxChange: ['A second look at lunch catches what the morning plan missed.', 'The plan should change when the work does.'],
+  pxLate: ['When a leader sees it the same day, the crew sees something happen.', 'Same-day eyes on the plan turn a warning into a fix.'],
   pxObserve: ['People speak up more when they see their last observation acted on.', 'Detail is what makes an observation worth acting on.'],
   pxLessons: ['One good plan, shared, saves every crew after it from learning it again.', "The fix is getting what one crew learned into the next crew's plan."],
   pxBench: ['Your best foremen are the fastest way to grow the next ones.', 'Hearing a strong foreman plan out loud teaches more than any procedure.']
@@ -5188,14 +5191,14 @@ const PX_HEAD = {
 };
 /* Prospect page 2: what fixing it gets them, after what it costs them (or a starting line when they didn't say). */
 const PX_GAIN = {
-  pxPaper: 'Make the talk count, and that time goes into the work instead of the paperwork.',
-  pxChange: 'Keep the plan current, and the afternoon looks like the plan.',
-  pxLate: 'Get warning signs to a leader the same day, and the crew sees them taken seriously.',
-  pxObserve: 'Act on what people report, and more of them tend to speak up.',
-  pxLessons: 'Share what works, and the next crew starts ahead instead of from scratch.',
-  pxBench: 'Let your best foremen teach, and the bench grows from within.'
+  pxPaper: 'When they talk it through, that time starts paying off on the job.',
+  pxChange: 'When the plan changes with the job, the afternoon goes the way the crew planned it.',
+  pxLate: 'When a leader hears about a warning sign the same day, the crew sees it taken seriously.',
+  pxObserve: 'When people see their reports acted on, more of them speak up.',
+  pxLessons: "When one crew's lesson reaches the next crew, nobody starts from scratch.",
+  pxBench: 'When your best foremen teach the rest, your bench grows from within.'
 };
-const PX_HEAD2 = { pxPaper: 'The plans get done.', pxChange: 'Your crews plan the morning well.', pxLate: 'The warning signs are there.', pxObserve: 'People are noticing.', pxLessons: 'Good lessons are already happening.', pxBench: 'You have good foremen.' };
+const PX_HEAD2 = { pxPaper: 'Your crews already fill out a plan every day.', pxChange: 'Your crews start the day with a plan.', pxLate: 'Your crews already see the warning signs.', pxObserve: "Your people already notice what's off.", pxLessons: 'Your crews learn something on every job.', pxBench: 'You already have foremen worth learning from.' };
 /* Customer page 1, when they named the problem but not what it's closest to: the turn by what the account needs. */
 const NEED_TURN_OBS = { launch: 'The first 30 days build that habit: every issue gets an owner.' };
 const NEED_TURN = { launch: 'The first 30 days build that habit, one crew at a time.', grow: 'What fixed it in the first group is what we take to the next.', renew: 'Year two builds on what already works for your crews.', recover: 'We start with the crews that need it most and build from there.' };
@@ -5312,8 +5315,9 @@ function prospectPages(p, customer) {
   const painP = hlOk(top.pain), costP = hlOk(top.cost);
   const turnA = gapA && PX_TURN[gapA.key] ? hlPick(p, 'turn', PX_TURN[gapA.key].map(x => [1, x])) : '';
   const prob1 = painP ? hlSent(painP) : gapA && PX_HEAD[gapA.key] ? hlPick(p, 'px1', PX_HEAD[gapA.key]({ crews, paper: t.system === 'Paper' })) : '';
-  const h1 = prob1 ? prob1 + (turnA ? ' ' + turnA : '') : gapA ? gapA.hook : "Here's what we heard, and where we'd start.";
-  pages.push(npPage(++n, 'What we heard', pzEsc2(h1), sub1, b1, true, !!painP, "Add What's getting in their way on Their top three to lead with their words."));
+  // Page 1's headline is one sentence, their problem (Trey, Dec 4: problem and turn together ran too long); the turn leads the subtitle.
+  const h1 = prob1 || (gapA ? gapA.hook : "Here's what we heard, and where we'd start."), sub1b = prob1 && turnA ? turnA + ' ' + sub1 : sub1;
+  pages.push(npPage(++n, 'What we heard', pzEsc2(h1), sub1b, b1, true, !!painP, "Add What's getting in their way on Their top three to lead with their words."));
 
   // ---- 02 Where you stand: what we heard next to what the best planners do ----
   if (shown.length || !customer) {
@@ -5423,14 +5427,14 @@ function npCustomerPages(p, customer, ctx) {
     const today1 = localIso(new Date()), day = m.day1 && m.day1 > today1 ? hlDay(m.day1) : '', next0 = npFit((sc.next || []).filter(Boolean)[0], 50), firstL = first1 ? hlLow(first1) : '';
     const need = m.mode === 'other' ? 'other' : m.mode;
     const obs = focusObs(p), area = pxByPain(g0.painArea), turn = area && PX_TURN[area.key] ? hlPick(p, 'turn', PX_TURN[area.key].map(x => [1, x])) : (obs && NEED_TURN_OBS[need]) || NEED_TURN[need] || '';
-    const h1 = pain ? hlSent(pain) + (turn ? ' ' + turn : '') : hlPick(p, 'c1', ({
+    const h1 = pain ? hlSent(pain) : hlPick(p, 'c1', ({
       launch: obs ? [[1, 'In the first 30 days, we agree on what a good observation looks like and set a baseline together.'], [1, 'The first month is about one habit. Every issue someone raises gets an owner.']]
         : [[1, 'In the first 30 days, every crew starts talking the plan through, and we agree on a baseline together.'], [1, 'The first month is about one habit. Every crew talks through the plan before the work starts.']],
       grow: [[firstL && next0 ? 2 : 0, `It's working on ${firstL}. Now we take what worked there to ${hlLow(next0)}.`], [1, "You've proven it with one group. The next one starts from what already works."]],
       renew: [[1, "A year in, here's what changed for your crews and what you want out of year two."], [1, 'Year two builds on what your crews already do well.']],
       recover: [[1, "Let's get your crews back in rhythm, one job at a time."], [1, 'We start with the crews that need it most, and build from there.']]
     })[need] || [[1, "Here's where we're headed together this year."]]);
-    const subC = (cost ? 'What it costs today: ' + hlLow(hlSent(cost)).replace(/[.!?]*$/, '.') + ' ' : '') + (day ? `Your crews start ${day}. ` : '');
+    const subC = (pain && turn ? turn + ' ' : '') + (cost ? 'What it costs today: ' + hlLow(hlSent(cost)).replace(/[.!?]*$/, '.') + ' ' : '') + (day ? `Your crews start ${day}. ` : '');
     pages.push(npPage(++n, 'The shared goal', h1, subC + sub, b, false, !!pain, "Add What's getting in their way on Their goal to lead with their words."));
   }
 
@@ -5477,7 +5481,7 @@ function npCustomerPages(p, customer, ctx) {
     const notes = [seen.length && `<b>Early signal:</b> ${esc(seen.join(' · '))}`, measured.length && `<b>Measured so far:</b> ${esc(measured.join('; '))}.`, npFit(value, 200) && `<b>Where we're aiming (a direction, not a promise):</b> ${esc(npFit(value, 200))}`, npFit(val.unproven[0], 200) && `<b>Not proven yet:</b> ${esc(npFit(val.unproven[0], 200))}.`].filter(Boolean);
     if (notes.length) b += `<div class="np-notes">${notes.map(x => `<p>${x}</p>`).join('')}</div>`;
     const pr0 = val.proof.map(r => hlOk(r.what, 110)).find(Boolean), ms0 = measures.find(r => r.baseline && npFit(r.measure, 60) && npFit(r.target, 20) && npFit(r.baseline, 20)), t30h = hlOk(t30, 100);
-    const h3 = pr0 ? `You'll know it's working when ${hlLow(pr0)}.` : hlPick(p, 'c3', [
+    const h3 = pr0 ? `You'll know it's working when ${/^(you|we|they)('ll| will)? see\b/i.test(pr0) ? '' : 'you see '}${hlLow(pr0)}.` : hlPick(p, 'c3', [
       [ms0 ? 2 : 0, ms0 ? `We'll track ${hlLow(ms0.measure)}, from ${ms0.baseline} today to ${ms0.target}.` : ''],
       [t30h ? 2 : 0, `At day 30, we'll look for ${hlLow(t30h)}.`],
       [1, "Here's how we'll both know it's working, and when we'll check."],
