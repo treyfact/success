@@ -265,6 +265,13 @@ label .start-tag { margin-left: 8px; vertical-align: 1px; }
 .aud.on { border-color: var(--navy); box-shadow: 0 0 0 2px var(--navy) inset; background: var(--soft); }
 @media (max-width: 480px) { .aud-pick { grid-template-columns: 1fr; } }
 .need-sel { display: none !important; }
+.pz-facts, .pz-t3s, .pz-more { display: grid; gap: 14px; margin-top: 6px; }
+.pz-facts > div { border-left: 4px solid #18A88B; padding: 6px 14px; font-size: 16px; line-height: 1.35; }
+.pz-t3 { border: 1px solid #D5D5D5; padding: 12px 16px; } .pz-t3 span { display: inline-block; font-weight: 700; color: #E7384A; margin-right: 8px; } .pz-t3 b { font-size: 15px; } .pz-t3 p { margin: 6px 0 0; font-size: 13px; color: #3A3A3A; line-height: 1.4; }
+.pz-more > div { border: 1px solid #D5D5D5; padding: 12px 16px; } .pz-more b { font-size: 15px; } .pz-more p { margin: 6px 0 0; font-size: 13px; color: #3A3A3A; line-height: 1.4; }
+.np-fill p.np-p { margin: 6px 0 0; font-size: 15px; line-height: 1.5; max-width: 820px; }
+.np-fill .np-lab { color: #18A88B; }
+.np-fill { display: none; } .np-fill.on { display: block; } .np-fills { margin-top: 18px; } .np-fill.on + .np-fill.on { margin-top: 16px; }
 .head-warn { display: block; color: #b3412e; font-size: 12px; font-weight: 600; margin: 2px 0; }
 /* Discovery: one question at a time, large and calm, for a live call (Dec 3, 2026). */
 .disc-btn { border-color: var(--navy); color: var(--navy); font-weight: 600; } .disc-btn.on { background: var(--navy); color: #fff; }
@@ -3026,6 +3033,7 @@ function readyChecks(plan) {
     (() => { const ps = plan.meta.template === 'prospect' ? 'pxTop' : vis.includes('goal') ? 'goal' : 'fcObjective'; return { id: 'pxPain', label: "What's getting in their way is written in their words (it leads the page 1 headline)", ok: !!hlOk(d(ps).pain), tip: String(d(ps).pain || '').trim() && !hlOk(d(ps).pain) ? 'Keep it under 120 characters so it fits a headline' : '', sec: ps }; })(),
     ...(readsOn(plan).length ? [(() => { const k = readsOn(plan)[0].split('.'); return { id: 'pxReads', label: 'Every rating on their copy is their own number', ok: false, tip: readsOn(plan).length + ' rating' + (readsOn(plan).length > 1 ? 's are' : ' is') + ' our read from the call. ' + (readsOn(plan).length > 1 ? "They stay" : 'It stays') + ' off their copy until you confirm with them.', sec: k[0] }; })()] : []),
     (() => { const hit = headTells(plan); return { id: 'pxHuman', label: 'The headlines read like a person wrote them, not a slogan', ok: !hit, tip: hit ? `"${hit.hit}" in ${hit.where}: say it the way you would on the phone.` : '', sec: hit ? hit.sec : 'basics', shows: 'basics' }; })(),
+    (() => { const g = docGaps(plan)[0], h = g ? gapHint(plan, g) : null; return { id: 'pxRoom', label: 'Every page of their copy is full, with no big empty space', ok: !h, tip: h ? `Page ${g.n} is ${Math.round(g.free * 100)}% empty. Answer "${h.label}" on ${h.step} to fill it.` : '', sec: h ? h.sec : 'basics', shows: 'basics' }; })(),
     (() => { const bad = headWhy(plan); return { id: 'pxHeads', label: 'Every headline is one clear, complete statement that fits its page', ok: !bad, tip: bad ? bad.tip : '', sec: bad ? bad.sec : 'basics', shows: 'basics' }; })(),
     { id: 'verified', label: 'No placeholder numbers or unverified marketing figures (tick it under More details in Account basics)', ok: !!plan.meta.verified, sec: 'basics' }
   ].filter(c => { const k = c.shows || c.sec; return (plan.meta.template === 'prospect' ? c.id.startsWith('px') || c.id === 'verified' : true) && (k === 'basics' || visibleSections(plan).some(s => s.key === k)); });
@@ -4808,7 +4816,7 @@ function docWrap(p, customer, pages) {
   return docEdited(p, `<div class="doc"><div class="doc-pages">${pages.map((pg, i) => `<section class="doc-page">
     <header class="doc-head"><div><div class="doc-eyebrow">${planYear(p)} Success plan${customer ? '' : ' · internal'}</div><div class="doc-account">${esc(m.account || 'Untitled plan')}</div></div><div class="doc-logos">${their}${logo ? `<img class="doc-logo" alt="FactorLab" src="${logo}">` : ''}</div></header>
     ${pg.head ? `<div class="np-top"><div class="np-kicker">${esc(pg.kicker || '')}</div><h2 class="np-head${pg.big ? ' big' : ''}${String(pg.head).replace(/<[^>]+>/g, '').length > 150 ? ' long' : ''}">${pg.big ? pg.head : esc(pg.head)}</h2>${pg.sub ? `<p class="np-sub">${esc(pg.sub)}</p>` : ''}</div>` : pg.title ? `<h2 class="doc-title">${esc(pg.title)}</h2>` : ''}
-    <div class="doc-body">${pg.body}</div>
+    <div class="doc-body">${pg.body}${(pg.fill || []).filter(Boolean).length ? `<div class="np-fills">${pg.fill.filter(Boolean).map(h => `<div class="np-fill">${h}</div>`).join('')}</div>` : ''}</div>
     <footer class="doc-foot"><span>${foot}</span><span>Page ${i + 1} of ${n}</span></footer></section>`).join('')}</div></div>`);
 }
 /* Edit the words on the final pages (Katie, Nov 25: "let me have that to work with and then refine it"; Trey
@@ -5266,6 +5274,28 @@ function headWhy(p) {
   const h2 = headsOf(p).find(x => x.issues && x.issues.length);
   return h2 ? { tip: `Page ${h2.n} headline: ${h2.issues[0]}. Use Edit the words on the plan to reword it.`, sec } : null;
 }
+/* Which answers fill each page, in order of value, for the ready check's "Answer ... to fill it". */
+const PAGE_FEEDS = {
+  'What we heard': [['pxToday', 'score'], ['pxTop', 'moment'], ['pxToday', 'worth'], ['pxToday', 'together'], ['pxToday', 'system'], ['pxToday', 'callIt']],
+  'Where you stand': [['pxToday', 'working'], ['pxTop', 'cost']],
+  'How to close the gaps': [['pxTop', 'areas']],
+  'Where FactorLab fits': [['pxWho', 'others'], ['pxNext', 'date']],
+  'The shared goal': [['goal', 'words'], ['goal', 'plate'], ['goal', 'priorities'], ['scope', 'first']],
+  'How it will work': [['hypothesis', 'more'], ['hypothesis', 'less'], ['good', 'benchmark'], ['experiments', 'rows'], ['owners', 'rows']],
+  "How we'll know it's working": [['goal', 'proof'], ['targets', 'measures'], ['targets', 'seen'], ['targets', 'outcome'], ['goal', 'test30']],
+  'Owners and next steps': [['owners', 'rows'], ['meta', 'csm'], ['meta', 'backup'], ['scope', 'sites']]
+};
+function gapHint(p, g) {
+  const page = String(g.kicker || '').replace(/^\d+\s*\/\s*/, '').trim(), feeds = PAGE_FEEDS[page] || PAGE_FEEDS[p.meta.template === 'prospect' ? 'What we heard' : 'The shared goal'], vis = visibleSections(p).map(s => s.key);
+  for (const [sec, f] of feeds) {
+    if (sec === 'meta') { if (!String(p.meta[f] || '').trim()) return { sec: 'basics', step: p.meta.template === 'prospect' ? 'About them' : 'Account basics', label: f === 'csm' ? 'CSM' : 'Backup' }; continue; }
+    if (!vis.includes(sec)) continue;
+    const s = sectionByKey(sec, p), fd = s && (s.fields || []).find(x => x.key === f); if (!fd) continue;
+    const v = (p.data[sec] || {})[f], empty = Array.isArray(v) ? (fd.type === 'table' ? !touchedRows(p, sec, f).length : !v.filter(Boolean).length) : !String(v || '').trim();
+    if (empty) return { sec: pxHost(p, sec) || sec, step: s.title, label: fd.label };
+  }
+  return null;
+}
 let headCollect = null;
 function headsOf(p) { headCollect = []; try { presentHtml(p, true); } catch (e) {} const h = headCollect; headCollect = null; return h; }
 function headStripHtml(p, sec) {
@@ -5308,6 +5338,23 @@ function pzAnswer(p, a, n) {   // their own answer for an area, the question tha
   }
   return '';
 }
+/* A survey number as one wide tile with its source, for a page with room (each number once per copy). */
+const statSplit = s => { const mm = String(s).match(/^([\d.]+%|\d+X)\s+(.*)$/); return mm ? [mm[1], (/%$/.test(mm[1]) ? 'of survey respondents ' : '') + mm[2]] : ['', s]; };
+function statTile(x) { if (!x) return ''; const [v, tx] = statSplit(x); return `<div class="np-lab">From FactorLab's ${new Date().getFullYear() + (new Date().getMonth() >= 9 ? 1 : 0)} survey</div><div class="pz-stats" style="grid-template-columns:1fr;margin-top:6px"><div class="pz-st">${v ? `<div class="pz-v">${esc(v)}</div>` : ''}<div class="pz-t">${esc(tx)}</div></div></div><p class="np-note">Source: ${esc(OUTLOOK.source)}.</p>`; }
+function statPool(skip, first) {   // sourced numbers not already on the copy, each once (first: the one that fits them best)
+  const used = new Set((skip || []).map(x => String(x).split(' ')[0]));
+  const all = [].concat(first || [], OUTLOOK.stats.map(x => x[0] + ' ' + x[1] + '.'), PX_AREAS.filter(a => a.stat && a.src).map(a => a.stat)).filter(Boolean);
+  const pool = all.filter((x, i) => all.findIndex(y => y.split(' ')[0] === x.split(' ')[0]) === i && !used.has(x.split(' ')[0]));
+  let i = 0; return () => statTile(pool[i++]);
+}
+/* A plan with nothing in it yet (shown at the start of a call): what the plan will cover, in the three shifts, then a survey number. */
+function emptyFill(p) {
+  const sh = p.meta.template === 'prospect' ? NP_SHIFTS : npShifts(p);
+  return [`<div class="np-lab">What your plan will cover</div><div class="pz-facts" style="grid-template-columns:repeat(3,minmax(0,1fr))">${sh.map(x => `<div><b>${esc(x.label)}</b><br>${esc(x.std)}</div>`).join('')}</div>`,
+    p.meta.template === 'prospect' ? `<div class="np-lab">The first 90 days</div><div class="pz-facts" style="grid-template-columns:repeat(3,minmax(0,1fr))">${PX_90.map(x => `<div><b>${esc(x.when)}: ${esc(x.title)}</b><br>${esc(x.does)}</div>`).join('')}</div>`
+      : `<div class="np-lab">How it will work</div><div class="pz-facts" style="grid-template-columns:repeat(4,minmax(0,1fr))">${npModel(p).map(x => `<div><b>${esc(x.step)}</b><br>${esc(x.does)}</div>`).join('')}</div>`,
+    statPool([])()];
+}
 function prospectPages(p, customer) {
   const m = p.meta, d = k => p.data[k] || {}, w = d('pxWho'), t = d('pxToday'), nx = d('pxNext'), top = d('pxTop'), pages = [], yr = planYear(p);
   const picks = top.areas || [], extra = picks.filter(x => !pxByPain(x));
@@ -5315,7 +5362,7 @@ function prospectPages(p, customer) {
   const score = +t.score || 0, target = +t.target || 0, worth = String(t.worth || '').trim().replace(/^"|"$/g, ''), together = +t.together || 0;
   const moment = String(top.moment || '').trim().replace(/^["“]|["”]$/g, ''), momentWho = npFit(top.momentWho, 70).replace(/[.]+$/, '');
   const working = (t.working || []).filter(r => (r.what || '').trim());
-  if (customer && !worth && !t.doing && !score && !target && !together && !chosen.length && !extra.length && !working.length && !moment && !hlOk(top.pain) && !hlOk(top.cost)) return [{ title: 'Your ' + yr + ' plan', body: '<p class="doc-empty" style="margin-top:30px;font-size:15px">Your plan builds here as we talk it through.</p>' }];
+  if (customer && !worth && !t.doing && !score && !target && !together && !chosen.length && !extra.length && !working.length && !moment && !hlOk(top.pain) && !hlOk(top.cost)) return [{ title: 'Your ' + yr + ' plan', body: '<p class="doc-empty" style="margin-top:30px;font-size:15px">Your plan builds here as we talk it through.</p>', fill: emptyFill(p) }];
   let n = 0;
 
   // Where they stand on each shift: the biggest gain (their #1 pick), a strength, in their top three, or not this year.
@@ -5361,14 +5408,23 @@ function prospectPages(p, customer) {
   let b1 = cards.length ? `<div class="pz-p1 ${cards.length === 1 ? 'one' : ''}">${cards.join('')}</div>` : '';
   b1 += gauge;
   if (extra.length) b1 += `<p class="np-note">Also on your list: ${esc(extra.map(x => npFit(x, 60)).filter(Boolean).join(', '))}.</p>`;
-  if (!b1 && t.doing) b1 = `<div class="pz-worth solo"><div class="np-lab">Where your planning stands today</div><p>${esc(t.doing === 'Not yet' ? "Your crews don't talk through a plan before work yet." : 'Today: ' + t.doing.toLowerCase() + ' talk through a plan before work.')}</p></div>`;   // a sparse plan still says something to them
-  if (!b1) b1 = customer ? '' : '<p class="doc-empty">Fill in Where they are today and Their top three.</p>';
+  // Fill blocks (Dec 4): what page 1 can add when the ratings, the quote or what success looks like are missing.
+  const p3stats = []; chosen.forEach(a => { if (a.stat && (a.src || !customer)) p3stats.push(a.stat); }); if (!p3stats.length) p3stats.push(OUTLOOK.stats[0][0] + ' ' + OUTLOOK.stats[0][1] + '.');   // page 3 prints these
+  const nextStat = statPool(p3stats);
+  const DOING = { 'Every crew, every day': 'Every crew talks through a plan before work, every day', 'Most crews, most days': 'Most crews talk through a plan before work, most days', 'Some crews': 'Some crews talk through a plan before work', 'Not yet': "Crews don't talk through a plan before work yet" };
+  const SYSTEM = { 'Paper': 'The plan is written on paper', 'A digital form or app': 'The plan goes on a digital form or app', 'Paper and digital': 'Plans are on paper and digital' };
+  const facts = [t.doing && (DOING[t.doing] || t.doing), t.system && (SYSTEM[t.system] || 'The plan is captured on ' + String(t.system).toLowerCase()), pxCalls(t) && 'What your crews do: ' + pxCalls(t)].map(x => x && npFit(x, 120)).filter(Boolean);
+  const f1 = [
+    facts.length ? `<div class="np-lab">How your crews plan today</div><div class="pz-facts" style="grid-template-columns:repeat(${facts.length},minmax(0,1fr))">${facts.map(x => `<div>${esc(x.replace(/[.]+$/, ''))}.</div>`).join('')}</div>` : '',
+    chosen.length ? `<div class="np-lab">What matters most to you, in your order</div><div class="pz-t3s" style="grid-template-columns:repeat(${chosen.length},minmax(0,1fr))">${chosen.map((a, i) => `<div class="pz-t3"><span>${i + 1}</span><b>${esc(a.pain)}</b>${a.why ? `<p>${esc(a.why)}</p>` : ''}</div>`).join('')}</div>` : '',
+    nextStat()];
+  if (!b1 && !customer && !f1.some(Boolean)) b1 = '<p class="doc-empty">Fill in Where they are today and Their top three.</p>';
   const painP = headFit(top.pain, 1) ? hlOk(top.pain) : '', costP = hlOk(top.cost);   // their words lead page 1 only when they fit one short sentence
   const turnA = gapA && PX_TURN[gapA.key] ? hlPick(p, 'turn', PX_TURN[gapA.key].map(x => [1, x])) : '';
   const prob1 = painP ? hlSent(painP) : gapA && PX_HEAD[gapA.key] ? hlPick(p, 'px1', PX_HEAD[gapA.key]({ crews, paper: t.system === 'Paper' })) : '';
   // Page 1's headline is one sentence, their problem (Trey, Dec 4: problem and turn together ran too long); the turn leads the subtitle.
   const h1 = prob1 || (gapA ? gapA.hook : "Here's what we heard, and where we'd start."), sub1b = prob1 && turnA ? turnA + ' ' + sub1 : sub1;
-  pages.push(npPage(++n, 'What we heard', pzEsc2(h1), sub1b, b1, true, !!painP, "Add What's getting in their way on Their top three to lead with their words."));
+  pages.push(Object.assign(npPage(++n, 'What we heard', pzEsc2(h1), sub1b, b1, true, !!painP, "Add What's getting in their way on Their top three to lead with their words."), { fill: f1 }));
 
   // ---- 02 Where you stand: what we heard next to what the best planners do ----
   if (shown.length || !customer) {
@@ -5402,7 +5458,7 @@ function prospectPages(p, customer) {
     const gainA = gapA && PX_GAIN[gapA.key];
     const head2 = costP ? hlSent(costP) + ' ' + (gainA || "That's the place to start.") : gainA ? PX_HEAD2[gapA.key] + ' ' + gainA : gapA ? gapA.gain : anyStrong ? 'You already have good habits to build on.' : "Here's where you stand.";
     const sub2 = 'Better planning, learning and leadership set the best teams apart. Here\'s what you told us, next to what those teams do.';
-    pages.push(npPage(++n, 'Where you stand', pzEsc2(head2), sub2, b2, true, !!costP, 'Add What it costs them today on Their top three to lead with it.'));
+    pages.push(Object.assign(npPage(++n, 'Where you stand', pzEsc2(head2), sub2, b2, true, !!costP, 'Add What it costs them today on Their top three to lead with it.'), { fill: order.length ? [nextStat()] : [] }));
   }
 
   // ---- 03 Three moves to start this week (best practices that don't assume SmartTagIt, Brian) ----
@@ -5424,7 +5480,10 @@ function prospectPages(p, customer) {
     const st2 = stats.slice(0, 2);
     if (st2.length) b3 += `<div class="pz-stats" style="grid-template-columns:repeat(${st2.length},minmax(0,1fr))">${st2.map(s => { const [v, tx] = split(s[0]); return `<div class="pz-st">${v ? `<div class="pz-v">${esc(v)}</div>` : ''}<div class="pz-t">${esc(tx)}${s[1] ? ' <i>(source to confirm)</i>' : ''}</div></div>`; }).join('')}</div><p class="np-note">Source: ${esc(OUTLOOK.source)}.</p>`;
     if (extra.length) b3 += `<p class="np-note">Also on your list: ${esc(extra.map(x => npFit(x, 60)).filter(Boolean).join(', '))}. We'll cover it at our next meeting.</p>`;
-    pages.push(npPage(++n, 'How to close the gaps', pzEsc2(hlPick(p, 'px3', [[1, words + ' you can start this week.'], [1, words + ' your foremen can try on Monday.']])), moves.length ? `You can do ${all} without new software. ${moves.length > 1 ? "They're" : "It's"} what the best teams do.` : '', b3, true));
+    // Fill: more of Brian's activities for their biggest gain (the ones not already shown as a move), then a number.
+    const shownT = new Set(moves.map(x => x.move)), moreActs = pxActsOn() && gap ? (PX_ACTS[gap] || []).filter(a => !shownT.has(a.title) && a.first).slice(0, 2) : [];
+    const f3 = [moreActs.length ? `<div class="np-lab">More ways to start on ${esc(((NP_SHIFTS.find(x => x.key === gap) || {}).label || '').toLowerCase())}</div><div class="pz-more" style="grid-template-columns:repeat(${moreActs.length},minmax(0,1fr))">${moreActs.map(a => `<div><b>${esc(a.title)}</b><p>${esc(a.first)}</p></div>`).join('')}</div>` : '', moves.length ? nextStat() : ''];
+    pages.push(Object.assign(npPage(++n, 'How to close the gaps', pzEsc2(hlPick(p, 'px3', [[1, words + ' you can start this week.'], [1, words + ' your foremen can try on Monday.']])), moves.length ? `You can do ${all} without new software. ${moves.length > 1 ? "They're" : "It's"} what the best teams do.` : '', b3, true), { fill: f3 }));
   }
 
   // ---- 04 Where FactorLab fits: introduce it, don't pitch it (Brian, Nov 18: the plan is walked through at the
@@ -5434,7 +5493,7 @@ function prospectPages(p, customer) {
   let b4 = `<div class="pz-p4"><div><div class="np-l">What FactorLab does</div><p>${esc(PX_WHY(yr))} ${esc(PX_HELPS[1])}</p></div>
     <div class="pz-next"><div class="np-lab">At our next meeting</div><div class="pz-dt">${nx.date ? esc(pzDay(nx.date)) : "Let's pick a time"}</div><ul>${PX_NEXT_SHOW.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${bring ? `<div class="pz-bring">Worth inviting: <b>${esc(bring)}</b></div>` : ''}</div></div>
     <div class="np-l pz-tlh">If you'd like our help: ${spanOf(p) === '6m' ? 'your first 6 months' : spanOf(p) === '1y' ? 'your first year' : 'the first 90 days'}</div><div class="pz-tl n${pxStages(p).length}">${pxStages(p).map(x => `<div class="pz-node"><div class="pz-dot"></div><div class="np-when">${esc(x.when)}</div><h3>${esc(x.title)}</h3><p>${esc(x.does)}</p><div class="pz-get">You get: ${esc(x.get.charAt(0).toLowerCase() + x.get.slice(1).replace(/[.]+$/, ''))}${x.when === 'By day 90' && target ? `, measured against the goal you set: ${target} out of 10` : ''}.</div></div>`).join('')}</div>`;
-  pages.push(npPage(++n, 'Where FactorLab fits', pzEsc2("You can start these on your own. FactorLab shows you they're working, crew by crew."), '', b4, true));
+  pages.push(Object.assign(npPage(++n, 'Where FactorLab fits', pzEsc2("You can start these on your own. FactorLab shows you they're working, crew by crew."), '', b4, true), { fill: [nextStat()] }));
 
   // ---- FactorLab only ----
   if (!customer) {
@@ -5463,9 +5522,14 @@ function npCustomerPages(p, customer, ctx) {
   const t30 = has('goal') ? (d('goal').test30 || '').trim() : '', value = has('fcValue') ? (d('fcValue').line || '').trim() : '';
   const sales = re => { const r = owners.find(o => o.role && re.test(o.role) && o.customer); return r ? r.customer : ''; };
   let n = 0;
+  // Fill blocks (Dec 4): answers that aren't printed anywhere else on their copy, then a sourced survey number.
+  const gF = has('goal') ? d('goal') : {}, hyF = has('hypothesis') ? d('hypothesis') : {}, goodF = has('good') ? d('good') : {}, tgF = has('targets') ? d('targets') : {};
+  const areaF = pxByPain((has('goal') ? d('goal') : has('fcObjective') ? d('fcObjective') : {}).painArea), nextStat = statPool([], areaF && areaF.src ? areaF.stat : '');
+  const listBox = (lab, xs) => { const ys = (xs || []).map(x => npFit(String(x || ''), 110)).filter(Boolean).slice(0, 4); return ys.length ? `<div class="np-lab">${esc(lab)}</div><div class="pz-facts" style="grid-template-columns:repeat(${Math.min(ys.length, 4)},minmax(0,1fr))">${ys.map(x => `<div>${esc(npCap(x.replace(/[.]+$/, '')))}.</div>`).join('')}</div>` : ''; };
 
   // ---- 01 The shared goal ----
-  const show1 = goal || anyShift || first || !customer;
+  const g00 = has('goal') ? d('goal') : has('fcObjective') ? d('fcObjective') : {};
+  const show1 = goal || anyShift || first || !customer || g00.pain || g00.cost || m.day1 || owners.some(o => o.customer) || (val.proof || []).length;   // their copy opens with the shared goal whenever the plan has anything in it (Dec 4: a plan without their goal lost two pages)
   if (show1) {
     const first1 = npFit(first, 70), sites1 = npFit(sites.join(', '), 60);   // a long typed list stays in the builder, so page 1 never runs over
     const sub = first1 && sites1 ? `Start with ${first1.toLowerCase().replace(/[.]+$/, '')} at ${sites1}, then grow what works.` : first1 ? `Start with ${first1.toLowerCase().replace(/[.]+$/, '')}, then grow what works.` : first ? 'Start where we agreed, then grow what works.' : m.rollout === 'full' ? 'Every project, region and audience, in the order we agreed.' : 'Start with first crews, then grow what works.';
@@ -5486,7 +5550,8 @@ function npCustomerPages(p, customer, ctx) {
       recover: [[1, "Let's get your crews back in rhythm, one job at a time."], [1, 'We start with the crews that need it most, and build from there.']]
     })[need] || [[1, "Here's where we're headed together this year."]]);
     const subC = (pain && turn ? turn + ' ' : '') + (cost ? 'What it costs today: ' + hlLow(hlSent(cost)).replace(/[.!?]*$/, '.') + ' ' : '') + (day ? `Your crews start ${day}. ` : '');
-    pages.push(npPage(++n, 'The shared goal', h1, subC + sub, b, false, !!pain, "Add What's getting in their way on Their goal to lead with their words."));
+    pages.push(Object.assign(npPage(++n, 'The shared goal', h1, subC + sub, b, false, !!pain, "Add What's getting in their way on Their goal to lead with their words."), { fill: [
+      listBox("What we'll take off your plate", gF.plate), listBox('The priorities this supports', gF.priorities), nextStat()] }));
   }
 
   // ---- 02 How it will work ----
@@ -5516,7 +5581,11 @@ function npCustomerPages(p, customer, ctx) {
       [revW && !firstW ? 2 : 0, `${revW} ${many ? 'read' : 'reads'} the plans each week and ${many ? 'coach' : 'coaches'} the crews that need it.`],
       [1, 'Nothing changes for the crews on day one. What changes is who hears the plan, and what happens next.'],
       [1, "Your crews plan the way they already do. Here's who reads the plans each week, and what they do with them."]]);
-    pages.push(npPage(++n, 'How it will work', h2, obs2 ? 'Your people keep reporting the way they do. Below is who does what at each step.' : 'Your crews keep their routine. Below is who does what at each step.', b, false, obs2 ? !!revW : !!(firstW || revW), 'Add the first workflow, or who reads the plans on Owners on both sides.'));
+    const ml = [hyF.more && [obs2 ? 'More of' : 'More of', hyF.more], hyF.less && ['Less of', hyF.less]].filter(x => x && npFit(x[1], 140));
+    pages.push(Object.assign(npPage(++n, 'How it will work', h2, obs2 ? 'Your people keep reporting the way they do. Below is who does what at each step.' : 'Your crews keep their routine. Below is who does what at each step.', b, false, obs2 ? !!revW : !!(firstW || revW), 'Add the first workflow, or who reads the plans on Owners on both sides.'), { fill: [
+      ml.length ? `<div class="np-lab">${obs2 ? 'What we want to see more of, and less of' : 'The conversations we want more of, and less of'}</div><div class="pz-facts" style="grid-template-columns:repeat(${ml.length},minmax(0,1fr))">${ml.map(([k, v]) => `<div><b>${esc(k)}:</b> ${esc(npFit(v, 140).replace(/[.]+$/, ''))}.</div>`).join('')}</div>` : '',
+      npFit(goodF.benchmark, 140) ? `<div class="np-lab">What we'll compare against</div><div class="pz-facts" style="grid-template-columns:1fr"><div>${esc(npCap(npFit(goodF.benchmark, 140).replace(/[.]+$/, '')))}.</div></div>` : '',
+      nextStat()] }));
   }
 
   // ---- 03 How we'll know it's working ----
@@ -5537,7 +5606,11 @@ function npCustomerPages(p, customer, ctx) {
       [t30h ? 2 : 0, `At day 30, we'll look for ${hlLow(t30h)}.`],
       [1, "Here's how we'll both know it's working, and when we'll check."],
       [1, 'We agree now on what good looks like, so nobody has to guess later.']]);
-    pages.push(npPage(++n, "How we'll know it's working", h3, 'Measures we agreed to track. These are targets, not results yet.', b, false, !!(pr0 || ms0 || t30h), "Add They'll call this worth it when on Their goal."));
+    const msF = val.proof.length ? measures.filter(r => npFit(r.measure, 80) && npFit(r.target, 20)).slice(0, 4) : [];   // with their own test on top, the measures we'll track still have a place
+    pages.push(Object.assign(npPage(++n, "How we'll know it's working", h3, 'Measures we agreed to track. These are targets, not results yet.', b, false, !!(pr0 || ms0 || t30h), "Add They'll call this worth it when on Their goal."), { fill: [
+      msF.length ? `<div class="np-lab">What we'll measure</div><div class="pz-facts" style="grid-template-columns:repeat(${msF.length},minmax(0,1fr))">${msF.map(r => `<div><b>${esc(r.target)}</b> ${esc(hlLow(npFit(r.measure, 80)))}${r.baseline ? ' (today: ' + esc(r.baseline) + ')' : ''}.</div>`).join('')}</div>` : '',
+      npFit(tgF.outcome, 140) ? `<div class="np-lab">An outcome you already track</div><div class="pz-facts" style="grid-template-columns:1fr"><div>${esc(npCap(npFit(tgF.outcome, 140).replace(/[.]+$/, '')))}. We'll follow it alongside the plan.</div></div>` : '',
+      nextStat()] }));
   }
 
   // ---- 04 Owners and next steps ----
@@ -5559,7 +5632,11 @@ function npCustomerPages(p, customer, ctx) {
     const h4 = o0 ? `First up: ${npFit(o0.what, 70).replace(/[.]+$/, '')} ${/^before /i.test(w0) ? hlLow(w0) : 'by ' + w0}.` : hlPick(p, 'c4', [
       [gate.length ? 2 : 0, 'Clear the launch list first.'], [gate.length ? 2 : 0, 'A few things need to be in place before Day 1.'],
       [1, "Here's what happens next and who owns each piece."], [1, "Here's what happens next."]]);
-    pages.push(npPage(++n, 'Owners and next steps', h4, m.day1 ? (before ? 'Day 1: ' + fmtDate(m.day1) + '. Confirm owners and readiness before launch.' : 'Day 1 was ' + fmtDate(m.day1) + '. Here is who does what next.') : 'Set Day 1 together, then work the list.', b, false, !!o0, 'Add Day 1 and the first milestones.'));
+    const team = [npFit(m.csm, 50) && [npFit(m.csm, 50), 'Your customer success manager'], npFit(m.backup, 50) && [npFit(m.backup, 50), 'Backup']].filter(Boolean);
+    pages.push(Object.assign(npPage(++n, 'Owners and next steps', h4, m.day1 ? (before ? 'Day 1: ' + fmtDate(m.day1) + '. Confirm owners and readiness before launch.' : 'Day 1 was ' + fmtDate(m.day1) + '. Here is who does what next.') : 'Set Day 1 together, then work the list.', b, false, !!o0, 'Add Day 1 and the first milestones.'), { fill: [
+      team.length ? `<div class="np-lab">Your FactorLab team</div><div class="pz-facts" style="grid-template-columns:repeat(${team.length},minmax(0,1fr))">${team.map(([nm, r]) => `<div><b>${esc(nm)}</b><br>${esc(r)}</div>`).join('')}</div>` : '',
+      listBox('Where we start', sites), nextStat(),
+      `<div class="np-lab">What FactorLab does for your crews</div><p class="np-p">${esc((focusObs(p) ? '' : PX_HELPS[0] + ' ') + PX_HELPS[1])}</p>`] }));
   }
   return pages;
 }
@@ -5706,7 +5783,7 @@ function presentHtml(p, customer) {
     const b5 = left && right ? `<div class="doc-split"><div>${left}</div><div>${right}</div></div>` : `<div>${left || right}</div>`;
     pages.push({ title: 'FactorLab only', body: b5 });
   }
-  if (!pages.length) pages.push({ title: 'Your ' + planYear(p) + ' plan', body: '<p class="doc-empty" style="margin-top:30px;font-size:15px">The plan builds here as we talk it through.</p>' });
+  if (!pages.length) pages.push({ title: 'Your ' + planYear(p) + ' plan', body: '<p class="doc-empty" style="margin-top:30px;font-size:15px">The plan builds here as we talk it through.</p>', fill: emptyFill(p) });
   return docWrap(p, customer, pages);
 }
 /* Scale the fixed-size pages to the window; on narrow screens let them flow instead. */
@@ -5721,6 +5798,49 @@ function fitDoc(root) {
    again"). Any line still wider than its box after layout, a number or a word that can't wrap, steps its type down
    until it fits (to no less than 60% of its size). Runs wherever pages are shown: the plan view and prints, the
    Customer window and the PowerPoint. */
+/* ---------- No big empty spaces on their pages (Trey, Dec 4 2026: "make sure that no page going to the customer
+   has large gaps of space when certain things aren't filled out"). Each page carries a short list of extra blocks
+   in order of value (pg.fill), built from answers that aren't printed anywhere else on their copy first, then
+   FactorLab's own standard content tied to what they picked, and a sourced survey number last (each number used
+   once across the copy). Nothing is made up and nothing moves off another page, so no other page is left short.
+   docBake() lays the pages out off screen at full size, shows each extra block in turn while it fits on its page,
+   drops the ones that don't, and stops once the page is about full. Every copy uses the baked pages: the plan
+   view, the Customer window, both PDFs and the PowerPoint. docGaps() reports any page still more than
+   GAP_LIMIT empty, for the ready check, which names an answer that would fill it. ---------- */
+const GAP_LIMIT = 0.22, GAP_DONE = 0.07;
+const bakeCache = new Map();
+function bakeStage() { let st = document.getElementById('bakeStage'); if (!st) { st = document.createElement('div'); st.id = 'bakeStage'; st.className = 'pptx-stage'; st.setAttribute('aria-hidden', 'true'); document.body.appendChild(st); } return st; }
+function pageFree(pg) {
+  const body = pg.querySelector('.doc-body'); if (!body) return 0;
+  const br = body.getBoundingClientRect(); if (!br.height) return 0; let bottom = br.top;
+  body.querySelectorAll('*').forEach(el => { const r = el.getBoundingClientRect(); if (r.height && r.width) bottom = Math.max(bottom, r.bottom); });
+  return Math.max(0, (br.bottom - bottom) / br.height);
+}
+function docBakeRun(html) {
+  const st = bakeStage(); st.innerHTML = html; const gaps = [];
+  st.querySelectorAll('.doc-page').forEach((pg, i) => {
+    const body = pg.querySelector('.doc-body');
+    pg.querySelectorAll('.np-fill').forEach(f => {
+      if (pageFree(pg) < GAP_DONE) { f.remove(); return; }
+      f.classList.add('on');
+      if (body.scrollHeight > body.clientHeight + 1) f.remove();   // doesn't fit: try the next one
+    });
+    const fl = pg.querySelector('.np-fills'); if (fl && !fl.children.length) fl.remove();
+    gaps.push({ n: i + 1, kicker: (pg.querySelector('.np-kicker') || {}).textContent || '', free: pageFree(pg) });
+  });
+  const out = { html: st.innerHTML, gaps }; st.innerHTML = '';
+  return out;
+}
+function docBakeGet(html) {
+  if (!html.includes('np-fill') && !/doc-page/.test(html)) return { html, gaps: [] };
+  const hit = bakeCache.get(html); if (hit) return hit;
+  const r = docBakeRun(html);
+  if (!document.fonts || document.fonts.status === 'loaded') { bakeCache.set(html, r); if (bakeCache.size > 12) bakeCache.delete(bakeCache.keys().next().value); }
+  return r;
+}
+function docBake(html) { try { return docBakeGet(html).html; } catch (e) { return html; } }
+function docGaps(p) { try { return docBakeGet(presentHtml(p, true)).gaps.filter(g => g.free > GAP_LIMIT); } catch (e) { return []; } }
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { bakeCache.clear(); const pr = document.getElementById('present'); if (pr && pr.classList.contains('show')) openPresent(true); });
 function docFitText(root) {
   if (!root || (root.closest && root.closest('.flow')) || root.classList && root.classList.contains('flow')) return;
   root.querySelectorAll('.doc-page *').forEach(el => {
@@ -6490,7 +6610,7 @@ async function exportPptx(customer) {
   const p = cur(); if (!p) return;
   const stage = document.createElement('div');
   stage.className = 'pptx-stage'; stage.setAttribute('aria-hidden', 'true');
-  stage.innerHTML = presentHtml(p, customer);
+  stage.innerHTML = docBake(presentHtml(p, customer));
   document.body.appendChild(stage);
   try {
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
@@ -6521,7 +6641,7 @@ function openPresent(keep) {
   const p = cur(); if (!p) return;
   const ip = document.getElementById('includePricing'); if (ip) ip.checked = !!p.meta.priceOnPlan;
   const box = document.getElementById('present'), y = box.scrollTop, body = document.getElementById('presentBody'), n = Object.keys(p.meta.docEdits || {}).length;
-  body.innerHTML = (docEditing ? `<div class="edit-banner"><b>Editing the words.</b> Click any line on a page and change it. Your changes save with the plan and show in the PDF and the Customer window. Clear a line to put the original back.${n ? ` <button class="qs-more" data-action="doc-undo">Undo all ${n} edit${n === 1 ? '' : 's'}</button>` : ''}</div>` : '') + presentHtml(p, document.getElementById('customerView').checked);
+  body.innerHTML = (docEditing ? `<div class="edit-banner"><b>Editing the words.</b> Click any line on a page and change it. Your changes save with the plan and show in the PDF and the Customer window. Clear a line to put the original back.${n ? ` <button class="qs-more" data-action="doc-undo">Undo all ${n} edit${n === 1 ? '' : 's'}</button>` : ''}</div>` : '') + docBake(presentHtml(p, document.getElementById('customerView').checked));
   body.classList.toggle('editing', docEditing);
   if (docEditing) body.querySelectorAll('[data-ek]').forEach(el => { el.setAttribute('contenteditable', 'true'); el.setAttribute('spellcheck', 'true'); });
   const eb = document.getElementById('editWords'); if (eb) { eb.textContent = docEditing ? 'Done editing' : 'Edit the words'; eb.classList.toggle('primary', docEditing); }
@@ -6700,9 +6820,9 @@ function renderShare() {
   const slides = !p || p.meta.template !== 'prospect' || shareWin.spbMode === 'slides';   // a prospect's discovery call shows the agenda; the plan itself is shown as slides
   d.body.classList.toggle('slides', !!(p && slides));
   if (p && !slides) { d.body.innerHTML = pxAgendaHtml(p); shareWin.scrollTo(0, y); return; }
-  if (p) { d.body.innerHTML = `<div class="slide-bar"><button data-s="prev" aria-label="Previous page">&#8249;</button><span class="slide-count"></span><button data-s="next" aria-label="Next page">&#8250;</button><button data-s="full" class="slide-full">Full screen</button></div><div class="slide-stage">${presentHtml(p, true)}</div>`; return; }
+  if (p) { d.body.innerHTML = `<div class="slide-bar"><button data-s="prev" aria-label="Previous page">&#8249;</button><span class="slide-count"></span><button data-s="next" aria-label="Next page">&#8250;</button><button data-s="full" class="slide-full">Full screen</button></div><div class="slide-stage">${docBake(presentHtml(p, true))}</div>`; return; }
   d.body.innerHTML = p
-    ? `<div class="share-now">${showNow ? 'Working on: <b>' + esc(secName(currentSec)) + '</b>' : '&nbsp;'}</div><div class="present-body">${presentHtml(p, true)}</div>`
+    ? `<div class="share-now">${showNow ? 'Working on: <b>' + esc(secName(currentSec)) + '</b>' : '&nbsp;'}</div><div class="present-body">${docBake(presentHtml(p, true))}</div>`
     : '<div class="present-body"><p class="empty-note">Open a plan to share it.</p></div>';
   fitDoc(d.body);
   shareWin.scrollTo(0, y);
