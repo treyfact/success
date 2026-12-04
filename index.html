@@ -265,6 +265,7 @@ label .start-tag { margin-left: 8px; vertical-align: 1px; }
 .aud.on { border-color: var(--navy); box-shadow: 0 0 0 2px var(--navy) inset; background: var(--soft); }
 @media (max-width: 480px) { .aud-pick { grid-template-columns: 1fr; } }
 .need-sel { display: none !important; }
+.head-warn { display: block; color: #b3412e; font-size: 12px; font-weight: 600; margin: 2px 0; }
 /* Discovery: one question at a time, large and calm, for a live call (Dec 3, 2026). */
 .disc-btn { border-color: var(--navy); color: var(--navy); font-weight: 600; } .disc-btn.on { background: var(--navy); color: #fff; }
 #disc { position: fixed; inset: 0; z-index: 900; background: var(--bg, #f7f8fa); display: flex; flex-direction: column; color: var(--ink); }
@@ -1390,7 +1391,7 @@ const MS_OLD_DEFAULT = {
 const PROOF_KINDS = ['', "A number we'll track", "Something they'll see and hear"];
 /* The two questions behind the headlines, on Their goal (customer plans), The objective (Flintco plans) and Their top three (prospects). */
 const PAIN_FIELDS = area => [
-  { key: 'pain', label: "What's getting in their way, in a few words", type: 'text', placeholder: 'e.g. Your foremen fill out the form, but nobody talks it through.', help: "Written to them, the way you'd say it back, in their words. It leads a page headline, so keep it under 120 characters.", fillMust: true, fill: 'One short sentence written to them ("Your crews..."), built from what someone on their side said gets in the way today. Under 120 characters. Their words, not ours: no slogans, no three-part lists, no "turn every", "unlock" or "empower". If nobody on their side said it, leave the answer empty and ask about it in followups.' },
+  { key: 'pain', label: "What's getting in their way, in a few words", type: 'text', placeholder: 'e.g. Your foremen fill out the form, but nobody talks it through.', help: "Written to them, the way you'd say it back, in their words: one full sentence that says who and what happens. It's the page 1 headline, so keep it under 90 characters.", fillMust: true, fill: 'One short, complete sentence written to them ("Your crews..."), saying who and what happens, built from what someone on their side said gets in the way today. Under 90 characters: it is their page 1 headline. Never an order ("Make the talk count") and never a fragment. Their words, not ours: no slogans, no three-part lists, no "turn every", "unlock" or "empower". If nobody on their side said it, leave the answer empty and ask about it in followups.' },
   ...(area ? [{ key: 'painArea', label: 'Which of these is it closest to?', type: 'select', buttons: true, get options() { return [''].concat(PX_AREAS.filter(a => !a.retired).map(a => a.pain)); }, help: 'Picks the second half of the page 1 headline: our view of what changes.', fill: 'The one of these closest to what gets in their way, only if one clearly fits. Leave it empty otherwise.' }] : []),
   { key: 'cost', label: 'What it costs them today', type: 'text', placeholder: 'e.g. foremen spend 30 minutes on a plan nobody reads', help: 'Time, rework, people stretched thin, or a number they said. Only what they told you; it goes in a headline too.', fill: 'Only what someone on their side said it costs them today: time, rework, people stretched thin, or a number with what it counts. Under 120 characters. Never estimate; leave it out if nobody said.' }
 ];
@@ -2338,21 +2339,21 @@ const PX_AREAS = [
     best: 'They talk through the day\'s work out loud first: the real hazards, who does what, what good looks like. The paperwork follows the conversation.',
     why: 'Crews get time back, and the plan sticks because they said it out loud.', stat: 'Reducing administrative work is a top-three AI wish for 49% of leaders.',
     first: "Listen to three of your crews' planning talks this week, and agree with your leaders what a good one sounds like.",
-    hook: 'Your crews already plan every day. Make the conversation count as much as the form.', move: 'Make the planning conversation count',
+    hook: 'Your crews already plan every day. The conversation is where that time pays off.', move: 'Make the planning conversation count',
     bestShort: 'Talk through the work first. The paperwork follows the conversation.', gain: 'Your biggest opportunity: making the planning conversation count.', heardQ: ['q1', 'q3', 'q2'] },
   { key: 'pxChange', pain: "Plans don't keep up when the work changes", goal: 'Plans that keep up with the work',
     qs: ['When the work changes mid-shift, what happens to the plan?', 'How do crews talk about what could change today: weather, other trades, materials?', 'When something went wrong last year, had the work changed from what was planned?'],
     best: "They name what could change today and agree how they'll adapt. When the task changes, they stop and re-plan.",
     why: 'Change is where plans most often fall short, and where good planners stand out.', stat: 'The best planners score 3X higher when actively discussing change.',
     first: 'Add one question to every plan: what could change today, and what will we do if it does?',
-    hook: 'The work changes during the day. Make sure the plan changes with it.', move: 'Plan for what could change today',
+    hook: 'The job shifts during the day, and the best plans shift with it.', move: 'Plan for what could change today',
     bestShort: 'Name what could change today, and stop and re-plan when it does.', gain: 'Your biggest opportunity: keeping the plan current as the work changes.', heardQ: ['q3', 'q1', 'q2'] },
   { key: 'pxLate', pain: "Leaders hear about problems too late and crews don't speak up", was: ['Leaders hear about problems too late'], goal: 'Leaders see it early',
     qs: ['How do leaders know whether this morning\'s plans were any good?', 'How many plans does a superintendent or manager actually see in a week?', 'What would you want to know before 7 a.m. that you find out later?'],
     best: 'Leaders hear a couple of real plans every week, say one thing back to the crew, and spot a weak plan the same day.',
     why: 'The plan is the earliest, cheapest place to catch risk.', stat: '59% say planning weaknesses reach leaders too late.', src: 'survey',
     first: 'Ask each superintendent to listen in on two plans a week and give the crew one piece of feedback.',
-    hook: 'Your crews already spot the warning signs. Get them to your leaders the same day.', move: 'Get warning signs to leaders the same day',
+    hook: 'Your crews already spot the warning signs. The gain is a leader seeing them the same day.', move: 'Get warning signs to leaders the same day',
     bestShort: 'Hear a couple of real plans a week and spot a weak one the same day.', gain: 'Your biggest opportunity: getting warning signs to leaders faster.', heardQ: ['q3', 'q1', 'q2'] },
   /* Nov 20, 2026 (Brian, Gretchen, Trey): safety observations, near misses and good catches cover most of what
      customers use FactorLab for beyond planning, so they're a sixth area, a peer of the others; six is the most.
@@ -2363,7 +2364,7 @@ const PX_AREAS = [
     best: 'Everyone who can take part does. Observations are specific enough to act on, and people hear back what changed because of theirs.',
     why: 'Engagement is the first line of defense. Quality is the second.', stat: '',
     first: 'Trace what happens after a near miss, observation or good catch is turned in, and tell the crew what changed because of it.',
-    hook: 'Your people already notice what could go wrong. Get more of them speaking up, in detail.', move: 'Close the loop on every observation',
+    hook: 'Your people already notice what could go wrong. The gain is more of them speaking up.', move: 'Close the loop on every observation',
     bestShort: 'Everyone takes part, with real detail, and hears back what changed.', gain: 'Your biggest opportunity: more people speaking up, with detail worth acting on.', heardQ: ['q3', 'q1', 'q2'] },
   { key: 'pxSilo', retired: true, pain: 'Safety and operations plan separately', goal: 'One plan safety and operations both own',
     qs: ['Who owns the morning plan today: safety, operations or both?', 'When safety and operations see a good plan differently, how does that get settled?', 'Do your operations leaders ever review plans with your safety team?'],
@@ -2377,14 +2378,14 @@ const PX_AREAS = [
     best: 'They share real examples of good plans across crews and regions, and carry what changed into the next project.',
     why: 'Every job teaches something. The best companies make sure the next crew hears it.', stat: '56% want AI to find patterns across projects, the top AI use case.', src: 'survey',
     first: 'Pick three good plans a month and share them with every crew, with a line on why they are good.',
-    hook: 'Every job teaches your crews something. Make sure the next crew hears it.', move: 'Share one good plan with every crew',
+    hook: 'Every job teaches your crews something worth passing to the next one.', move: 'Share one good plan with every crew',
     bestShort: 'Pass good plans across crews and projects, and carry what changed into the next job.', gain: 'Your biggest opportunity: sharing what works across crews.', heardQ: ['q2', 'q1', 'q3'] },
   { key: 'pxBench', pain: 'Not enough experienced leaders to go around', goal: 'A deeper bench of field leaders',
     qs: ['How many of your foremen are new to the role in the last year or two?', 'How do you know which foremen need help planning?', 'How do your best planners help the newer ones today?'],
     best: 'They know who their best planners are, recognize them in front of the crew, and pair them with newer foremen.',
     why: 'Better leaders tend to plan better, keep their people and see more of what is coming.', stat: '69% rank frontline leadership development one of their top three 2027 priorities.', src: 'survey',
     first: 'Name your three best planners, and recognize one this month for a plan others can learn from.',
-    hook: 'Your best foremen already plan well. Let them teach the newer ones.', move: 'Let your best foremen teach',
+    hook: 'Your best foremen already plan well, and they can bring the newer ones along.', move: 'Let your best foremen teach',
     bestShort: 'Know who your best planners are, recognize them, and pair them with newer foremen.', gain: 'Your biggest opportunity: growing more strong field leaders.', heardQ: ['q2', 'q3', 'q1'] }
 ];
 /* Brian's two ideas (Nov 18, 2026), filled Nov 20 from his framework. Change them only with Brian's or the CSM
@@ -3025,6 +3026,7 @@ function readyChecks(plan) {
     (() => { const ps = plan.meta.template === 'prospect' ? 'pxTop' : vis.includes('goal') ? 'goal' : 'fcObjective'; return { id: 'pxPain', label: "What's getting in their way is written in their words (it leads the page 1 headline)", ok: !!hlOk(d(ps).pain), tip: String(d(ps).pain || '').trim() && !hlOk(d(ps).pain) ? 'Keep it under 120 characters so it fits a headline' : '', sec: ps }; })(),
     ...(readsOn(plan).length ? [(() => { const k = readsOn(plan)[0].split('.'); return { id: 'pxReads', label: 'Every rating on their copy is their own number', ok: false, tip: readsOn(plan).length + ' rating' + (readsOn(plan).length > 1 ? 's are' : ' is') + ' our read from the call. ' + (readsOn(plan).length > 1 ? "They stay" : 'It stays') + ' off their copy until you confirm with them.', sec: k[0] }; })()] : []),
     (() => { const hit = headTells(plan); return { id: 'pxHuman', label: 'The headlines read like a person wrote them, not a slogan', ok: !hit, tip: hit ? `"${hit.hit}" in ${hit.where}: say it the way you would on the phone.` : '', sec: hit ? hit.sec : 'basics', shows: 'basics' }; })(),
+    (() => { const bad = headWhy(plan); return { id: 'pxHeads', label: 'Every headline is one clear, complete statement that fits its page', ok: !bad, tip: bad ? bad.tip : '', sec: bad ? bad.sec : 'basics', shows: 'basics' }; })(),
     { id: 'verified', label: 'No placeholder numbers or unverified marketing figures (tick it under More details in Account basics)', ok: !!plan.meta.verified, sec: 'basics' }
   ].filter(c => { const k = c.shows || c.sec; return (plan.meta.template === 'prospect' ? c.id.startsWith('px') || c.id === 'verified' : true) && (k === 'basics' || visibleSections(plan).some(s => s.key === k)); });
 }
@@ -4462,7 +4464,7 @@ function tailorHtml(p, checks) {
 function finishHeadsHtml(p) {
   const hs = headsOf(p); if (!hs.length) return '';
   const px = p.meta.template === 'prospect', home = n => px ? (n === 3 || n === 4 ? '' : 'pxTop') : ({ 1: p.data.goal ? 'goal' : 'fcObjective', 2: 'owners', 3: p.data.goal ? 'goal' : 'fcObjective', 4: 'milestones' })[n];   // n: which of the four pages
-  return `<div class="fin-heads"><div class="field-label">Their headlines</div>${hs.map(h => { const k = home(h.id), ok = k && (k === 'pxTop' || sectionByKey(k, p)) && navOrder(p).includes(k) || k === 'pxTop'; return `<div class="fin-head"><span class="head-l">Page ${h.n}</span><b>${h.big ? h.head.replace(/<br>/g, ' ') : esc(h.head)}</b><span class="${h.own ? 'head-own' : 'head-std'}">${h.own ? 'From your answers' : 'A starting line'}${!h.own && ok ? ` · <button class="qs-more" data-goto="${esc(k)}">Make it theirs</button>` : ''}</span></div>`; }).join('')}</div>`;
+  return `<div class="fin-heads"><div class="field-label">Their headlines</div>${hs.map(h => { const k = home(h.id), ok = k && (k === 'pxTop' || sectionByKey(k, p)) && navOrder(p).includes(k) || k === 'pxTop'; return `<div class="fin-head"><span class="head-l">Page ${h.n}</span><b>${h.big ? h.head.replace(/<br>/g, ' ') : esc(h.head)}</b>${h.issues && h.issues.length ? `<span class="head-warn">Check it: ${esc(h.issues[0])}.</span>` : ''}<span class="${h.own ? 'head-own' : 'head-std'}">${h.own ? 'From your answers' : 'A starting line'}${!h.own && ok ? ` · <button class="qs-more" data-goto="${esc(k)}">Make it theirs</button>` : ''}</span></div>`; }).join('')}</div>`;
 }
 function finishHtml(p) {
   const px = p.meta.template === 'prospect', order = navOrder(p), checks = readyChecks(p), ok = checks.filter(c => c.ok).length;
@@ -5159,8 +5161,9 @@ function npQuote(s) {
    the plan's ID decides, so the same plan always reads the same and two similar companies don't match word for word.
    A headline never makes up a number, a name or a date. Draft words by Trey and Claude; Trey edits them here. */
 function hlHash(s) { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
+const HEAD_SLOT = { px1: 1, c1: 1, c2: 2, c3: 3 };
 function hlPick(p, slot, opts) {   // opts: [[2 = uses their specifics, 1 = general, 0 = doesn't apply, text]]
-  const ok = opts.filter(o => o[0] && o[1]), top = ok.filter(o => o[0] === 2), pool = top.length ? top : ok;
+  const all = opts.filter(o => o[0] && o[1]), good = all.filter(o => !headIssues(o[1], HEAD_SLOT[slot]).length), ok = good.length ? good : all, top = ok.filter(o => o[0] === 2), pool = top.length ? top : ok;   // a line that breaks a headline rule is skipped while another fits
   return pool.length ? pool[hlHash(p.id + '|' + slot) % pool.length][1] : '';
 }
 /* The big total in the navy box steps down a size as the number gets longer, so "$472,805.56" stays inside (Trey, Dec 4). */
@@ -5198,7 +5201,7 @@ const PX_GAIN = {
   pxLessons: "When one crew's lesson reaches the next crew, nobody starts from scratch.",
   pxBench: 'When your best foremen teach the rest, your bench grows from within.'
 };
-const PX_HEAD2 = { pxPaper: 'Your crews already fill out a plan every day.', pxChange: 'Your crews start the day with a plan.', pxLate: 'Your crews already see the warning signs.', pxObserve: "Your people already notice what's off.", pxLessons: 'Your crews learn something on every job.', pxBench: 'You already have foremen worth learning from.' };
+const PX_HEAD2 = { pxPaper: 'Your crews already fill out a plan every day.', pxChange: 'Your crews start the day with a plan.', pxLate: 'Your crews already spot trouble coming.', pxObserve: "Your crews already notice what's off.", pxLessons: 'Your crews learn something on every job.', pxBench: 'You already have crew leaders worth learning from.' };
 /* Customer page 1, when they named the problem but not what it's closest to: the turn by what the account needs. */
 const NEED_TURN_OBS = { launch: 'The first 30 days build that habit: every issue gets an owner.' };
 const NEED_TURN = { launch: 'The first 30 days build that habit, one crew at a time.', grow: 'What fixed it in the first group is what we take to the next.', renew: 'Year two builds on what already works for your crews.', recover: 'We start with the crews that need it most and build from there.' };
@@ -5215,17 +5218,65 @@ function headTells(p) {
   for (const h of headsOf(p)) { const t = String(h.head || '').replace(/<br>/g, ' ').replace(/&[a-z#0-9]+;/g, "'"); const m = t.match(AI_TELLS) || (AI_TRIPLET.test(t) ? [t] : null); if (m) return { hit: m[0], where: 'the page ' + h.n + ' headline', sec }; }
   return null;
 }
+/* ---------- Headline rules (Trey, Dec 4 2026, after "The plans get done. Make the talk count, and that time goes into
+   the work instead of the paperwork" and a 150-character page 1 headline reached a plan: "I don't want it to happen
+   again for anyone using the tool"). Every headline the tool writes is read against these rules three times:
+   when it's picked (hlPick skips a starting line that breaks one), when the page is built (npPage notes the
+   problems), and in the ready check, the live headline strip and Finish the plan, which say what to fix in the
+   rep's own answers. headAudit() runs every line the tool can write through the same rules; run it after any
+   change to the word lists (a test does, see CLAUDE.md). Add a rule here when a new kind of bad line turns up. */
+const HEAD_MAX = { 1: 90, 2: 150, 3: 130, 4: 130 };   // characters, by which of the four pages
+const HEAD_ORDER = /^(make|keep|get|act|share|let(?!['’]s)|start|stop|use|build|take|give|put|bring|try|focus|drive|ensure|help|move|set|run|add|cut|do|turn|grow|lead|capture|review|apply|close|fix|pick|track|talk|plan)\b/i;
+const HEAD_BAN = [
+  [/\b(?:the )?work instead of (?:the )?paper ?work\b|\binstead of (?:the )?paper ?work\b/i, 'says "instead of the paperwork": it\'s all work, so say what the time goes into'],
+  [/\bnot just\b|\bnot only\b/i, 'names what it isn\'t: say what it is']
+];
+const HEAD_WHO = /\bwhen\s+(?!(?:you|we|they|the|your|our|their|a|an|it|that|this|these|those|each|every|someone|nobody|one|he|she|i|crews?|foremen|foreman|leaders?|people|supers?|superintendents?|managers?|work|things|something|plans?|safety|operations|ops)\b)([a-z]+)/i;
+function headPlain(h) { return String(h || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/&#39;|&rsquo;/g, "'").replace(/&quot;|&ldquo;|&rdquo;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim(); }
+function headIssues(h, page) {
+  const t = headPlain(h), out = []; if (!t) return out;
+  const max = HEAD_MAX[page]; if (max && t.length > max) out.push(`it runs ${t.length} characters, and a page ${page} headline reads best under ${max}`);
+  const ss = (t.match(/[^.!?]+[.!?]*/g) || []).map(x => x.trim()).filter(Boolean);
+  ss.forEach(x => { if (HEAD_ORDER.test(x)) out.push(`"${x.split(' ').slice(0, 4).join(' ')}..." reads like an order, not a statement`); });
+  if (ss.length > 1 && ss.some(x => x.split(/\s+/).length <= 4)) out.push('a very short sentence beside another reads like a checklist');
+  const w = t.match(HEAD_WHO); if (w) out.push(`"when ${w[1]}..." needs who or what: "when you see ${w[1]}..."`);
+  HEAD_BAN.forEach(([re, why]) => { if (re.test(t)) out.push(why); });
+  const ai = t.match(AI_TELLS); if (ai) out.push(`"${ai[0]}" sounds like a slogan`);
+  if (ss.length > 1) { const seen = {}; ss.forEach((x, i) => (x.toLowerCase().match(/\b[a-z]{5,}\b/g) || []).forEach(wd => { (seen[wd] = seen[wd] || new Set()).add(i); })); const rep = Object.keys(seen).find(wd => seen[wd].size > 1 && !/^(their|there|which|about|would|could|every|today|where|these|those)$/.test(wd)); if (rep) out.push(`says "${rep}" twice`); }
+  return out;
+}
+/* Their own words as a headline: whole when they fit the page, otherwise left in the builder (never cut mid-thought). */
+function headFit(x, page) { const t = hlSent(x); return t && t.length <= (HEAD_MAX[page] || 150) ? t : ''; }
+/* Every line the tool can write itself, through the rules (for tests and for anyone changing the word lists). */
+function headAudit() {
+  const bad = [], chk = (where, text, page) => { const is = headIssues(text, page); if (is.length) bad.push(where + ': "' + headPlain(text) + '" (' + is.join('; ') + ')'); };
+  Object.entries(PX_TURN).forEach(([k, xs]) => xs.forEach(x => chk('PX_TURN ' + k, x, 0)));
+  Object.entries(PX_HEAD).forEach(([k, f]) => [{}, { crews: '25', paper: true }].forEach(c => f(c).forEach(o => o[0] && chk('PX_HEAD ' + k, o[1], 1))));
+  Object.keys(PX_GAIN).forEach(k => { chk('PX_GAIN ' + k, PX_GAIN[k], 0); chk('PX_HEAD2 + PX_GAIN ' + k, PX_HEAD2[k] + ' ' + PX_GAIN[k], 2); });
+  Object.entries(NEED_TURN).concat(Object.entries(NEED_TURN_OBS)).forEach(([k, x]) => chk('NEED_TURN ' + k, x, 0));
+  PX_AREAS.filter(a => !a.retired).forEach(a => { chk('PX_AREAS hook ' + a.key, a.hook, 1); chk('PX_AREAS gain ' + a.key, a.gain, 2); });
+  return bad;
+}
+/* What the rep can fix: their long or broken answer behind a headline, else the first headline with a problem. */
+function headWhy(p) {
+  const px = p.meta.template === 'prospect', sec = px ? 'pxTop' : (p.data.goal ? 'goal' : 'fcObjective'), g = p.data[sec] || {};
+  if (g.pain && !headFit(g.pain, 1)) return { tip: `What's getting in their way runs ${hlSent(g.pain).length} characters. Page 1 needs one sentence under ${HEAD_MAX[1]}, so their copy uses a starting line until it's shorter.`, sec };
+  const h = headsOf(p).find(x => x.issues && x.issues.length && x.own);
+  if (h) return { tip: `Page ${h.n} headline: ${h.issues[0]}. It comes from their answers: reword the answer behind it.`, sec: ({ 1: sec, 2: px ? 'pxTop' : 'owners', 3: px ? 'pxTop' : sec, 4: px ? 'pxNext' : 'milestones' })[h.id] || sec };
+  const h2 = headsOf(p).find(x => x.issues && x.issues.length);
+  return h2 ? { tip: `Page ${h2.n} headline: ${h2.issues[0]}. Use Edit the words on the plan to reword it.`, sec } : null;
+}
 let headCollect = null;
 function headsOf(p) { headCollect = []; try { presentHtml(p, true); } catch (e) {} const h = headCollect; headCollect = null; return h; }
 function headStripHtml(p, sec) {
   const want = HEAD_STEPS[sec]; if (!p || !want) return '';
   const hs = headsOf(p).filter(h => want.includes(h.id)); if (!hs.length) return `<div id="headStrip" data-sec="${esc(sec)}" hidden></div>`;   // filled in as soon as there's a headline
-  return `<div class="head-strip" id="headStrip" data-sec="${esc(sec)}">${hs.map(h => `<div><span class="head-l">Page ${h.n} headline right now</span><b>${h.big ? h.head.replace(/<br>/g, ' ') : esc(h.head)}</b>${h.own ? '<span class="head-own">From your answers</span>' : `<span class="head-std">A starting line. ${esc(h.need || 'Answer the questions marked with a gold tag to make it theirs.')}</span>`}</div>`).join('')}</div>`;
+  return `<div class="head-strip" id="headStrip" data-sec="${esc(sec)}">${hs.map(h => `<div><span class="head-l">Page ${h.n} headline right now</span><b>${h.big ? h.head.replace(/<br>/g, ' ') : esc(h.head)}</b>${h.issues && h.issues.length ? `<span class="head-warn">Check it: ${esc(h.issues[0])}.</span>` : ''}${h.own ? '<span class="head-own">From your answers</span>' : `<span class="head-std">A starting line. ${esc(h.need || 'Answer the questions marked with a gold tag to make it theirs.')}</span>`}</div>`).join('')}</div>`;
 }
 let headTimer = 0;
 function headSoon() { clearTimeout(headTimer); headTimer = setTimeout(() => { const el = document.getElementById('headStrip'), p = cur(); if (el && p) { const h = headStripHtml(p, el.dataset.sec); if (h) el.outerHTML = h; } }, 250); }
 const HEAD_PAGE = { 'What we heard': 1, 'Where you stand': 2, 'How to close the gaps': 3, 'Where FactorLab fits': 4, 'The shared goal': 1, 'How it will work': 2, "How we'll know it's working": 3, 'Owners and next steps': 4 };   // which of the four pages, whatever number it prints as
-function npPage(n, kicker, head, sub, body, big, own, need) { if (headCollect) headCollect.push({ n, id: HEAD_PAGE[kicker] || n, head, big, own: !!own, need }); return { kicker: String(n).padStart(2, '0') + ' / ' + kicker, head, sub, body, big }; }   // big: the head is HTML already escaped, set larger (the prospect's pages)
+function npPage(n, kicker, head, sub, body, big, own, need) { if (headCollect) headCollect.push({ n, id: HEAD_PAGE[kicker] || n, head, big, own: !!own, need, issues: headIssues(head, HEAD_PAGE[kicker]) }); return { kicker: String(n).padStart(2, '0') + ' / ' + kicker, head, sub, body, big }; }   // big: the head is HTML already escaped, set larger (the prospect's pages)
 const npCap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 const npAn = n => /^(8|11|18)$/.test(String(n)) ? 'an' : 'a';
 
@@ -5312,7 +5363,7 @@ function prospectPages(p, customer) {
   if (extra.length) b1 += `<p class="np-note">Also on your list: ${esc(extra.map(x => npFit(x, 60)).filter(Boolean).join(', '))}.</p>`;
   if (!b1 && t.doing) b1 = `<div class="pz-worth solo"><div class="np-lab">Where your planning stands today</div><p>${esc(t.doing === 'Not yet' ? "Your crews don't talk through a plan before work yet." : 'Today: ' + t.doing.toLowerCase() + ' talk through a plan before work.')}</p></div>`;   // a sparse plan still says something to them
   if (!b1) b1 = customer ? '' : '<p class="doc-empty">Fill in Where they are today and Their top three.</p>';
-  const painP = hlOk(top.pain), costP = hlOk(top.cost);
+  const painP = headFit(top.pain, 1) ? hlOk(top.pain) : '', costP = hlOk(top.cost);   // their words lead page 1 only when they fit one short sentence
   const turnA = gapA && PX_TURN[gapA.key] ? hlPick(p, 'turn', PX_TURN[gapA.key].map(x => [1, x])) : '';
   const prob1 = painP ? hlSent(painP) : gapA && PX_HEAD[gapA.key] ? hlPick(p, 'px1', PX_HEAD[gapA.key]({ crews, paper: t.system === 'Paper' })) : '';
   // Page 1's headline is one sentence, their problem (Trey, Dec 4: problem and turn together ran too long); the turn leads the subtitle.
@@ -5423,13 +5474,13 @@ function npCustomerPages(p, customer, ctx) {
     const nextUp = (sc.next || []).filter(Boolean);
     const firstBox = npFit(first, 150) || npFit(first1, 150), roomy = (goal.length + goalAbout.length) < 260;   // a long goal leaves less room under the cards
     b += `<div class="np-two">${firstBox && !first1 ? `<div><div class="np-l">Starting with</div><p>${esc(firstBox.replace(/[.]+$/, ''))}${sites1 && roomy ? ' at ' + esc(sites1) : ''}.</p></div>` : ''}<div><div class="np-l">Grow after the first review</div><p>${npFit(nextUp.join(', '), roomy ? 110 : 60) ? 'Next: ' + esc(npFit(nextUp.join(', '), roomy ? 110 : 60).replace(/[.]+$/, '')) + '. ' : ''}Use the first results to decide what to add, adjust or stop.</p></div></div>`;
-    const g0 = has('goal') ? d('goal') : has('fcObjective') ? d('fcObjective') : {}, pain = hlOk(g0.pain), cost = npFit(g0.cost, 120);
+    const g0 = has('goal') ? d('goal') : has('fcObjective') ? d('fcObjective') : {}, pain = headFit(g0.pain, 1) ? hlOk(g0.pain) : '', cost = npFit(g0.cost, 120);
     const today1 = localIso(new Date()), day = m.day1 && m.day1 > today1 ? hlDay(m.day1) : '', next0 = npFit((sc.next || []).filter(Boolean)[0], 50), firstL = first1 ? hlLow(first1) : '';
     const need = m.mode === 'other' ? 'other' : m.mode;
     const obs = focusObs(p), area = pxByPain(g0.painArea), turn = area && PX_TURN[area.key] ? hlPick(p, 'turn', PX_TURN[area.key].map(x => [1, x])) : (obs && NEED_TURN_OBS[need]) || NEED_TURN[need] || '';
     const h1 = pain ? hlSent(pain) : hlPick(p, 'c1', ({
-      launch: obs ? [[1, 'In the first 30 days, we agree on what a good observation looks like and set a baseline together.'], [1, 'The first month is about one habit. Every issue someone raises gets an owner.']]
-        : [[1, 'In the first 30 days, every crew starts talking the plan through, and we agree on a baseline together.'], [1, 'The first month is about one habit. Every crew talks through the plan before the work starts.']],
+      launch: obs ? [[1, 'In the first 30 days, we agree on what a good observation looks like.'], [1, 'The first month is about one habit: every issue someone raises gets an owner.']]
+        : [[1, 'In the first 30 days, every crew starts talking the plan through.'], [1, 'The first month is about one habit: talking the plan through before work.']],
       grow: [[firstL && next0 ? 2 : 0, `It's working on ${firstL}. Now we take what worked there to ${hlLow(next0)}.`], [1, "You've proven it with one group. The next one starts from what already works."]],
       renew: [[1, "A year in, here's what changed for your crews and what you want out of year two."], [1, 'Year two builds on what your crews already do well.']],
       recover: [[1, "Let's get your crews back in rhythm, one job at a time."], [1, 'We start with the crews that need it most, and build from there.']]
@@ -5664,6 +5715,20 @@ function fitDoc(root) {
   const pagesEl = doc.querySelector('.doc-pages'), w = doc.clientWidth;
   if (w && w < 760) { doc.classList.add('flow'); pagesEl.style.zoom = ''; }
   else { doc.classList.remove('flow'); pagesEl.style.zoom = w ? Math.min(1, (w - 40) / DOC_W) : 1; }
+  docFitText(doc);
+}
+/* Nothing on a page runs out of its box (Trey, Dec 4 2026: a total ran past the navy box; "I don't want it to happen
+   again"). Any line still wider than its box after layout, a number or a word that can't wrap, steps its type down
+   until it fits (to no less than 60% of its size). Runs wherever pages are shown: the plan view and prints, the
+   Customer window and the PowerPoint. */
+function docFitText(root) {
+  if (!root || (root.closest && root.closest('.flow')) || root.classList && root.classList.contains('flow')) return;
+  root.querySelectorAll('.doc-page *').forEach(el => {
+    if (!el.firstChild || el.scrollWidth <= el.clientWidth + 1 || !el.clientWidth) return;
+    const cs = el.ownerDocument.defaultView.getComputedStyle(el); if (/auto|scroll/.test(cs.overflowX)) return;
+    const base = parseFloat(cs.fontSize); let f = base;
+    while (el.scrollWidth > el.clientWidth + 1 && f > base * 0.6) { f -= Math.max(1, base * 0.05); el.style.fontSize = f + 'px'; }
+  });
 }
 
 function renderAll() {
@@ -6430,6 +6495,7 @@ async function exportPptx(customer) {
   try {
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
     await Promise.all([...stage.querySelectorAll('img')].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
+    docFitText(stage);
     const media = [], slides = [...stage.querySelectorAll('.doc-page')].map(pg => slideOf(pg, media));
     const title = (p.meta.account || 'Untitled') + ' ' + planYear(p) + ' success plan' + (customer ? '' : ' (internal)');
     const blob = pptxBuild(slides, media, title), a = document.createElement('a');
@@ -7991,7 +8057,7 @@ function fillPrompt(p, withTranscript) {
     '18. Read who this account is before you write. A long-standing customer who already knows the value needs answers about keeping what works and growing it, not about proving it; a new customer or a prospect needs the starting point. Never force an answer into a question that doesn\'t fit them: skip it.',
     '19. A rating they never said as a number (1 to 10, 1 to 5, how many crews do it) can be your read from how they described it, only on a question that says so. Add "read": true and a quote that shows why. The teammate confirms it before it reaches their copy. Their goal or target number is never your read: only theirs.',
     '20. When their goal is simple ("get everyone using it"), find how they\'ll do it: who, by when, and how they\'ll know. Ask in step 1 if the call didn\'t say, or put it in "followups".',
-    '21. These answers become a short plan their boss reads without having been on the call, plus a slide deck. Answers marked as setting a page headline lead a page: their problem in their words, short, the way a person would say it. No slogans, no "unlock", "empower" or "seamless".',
+    '21. These answers become a short plan their boss reads without having been on the call, plus a slide deck. Answers marked as setting a page headline lead a page: their problem in their words, short, the way a person would say it. No slogans, no "unlock", "empower" or "seamless". Every answer that leads a page is one complete statement (who, and what happens), never an order like "Make the talk count", never a fragment like "The plans get done.", and never "the work instead of the paperwork" (it\'s all work: say what the time goes into). What would tell them it worked is something you could see or count ("foremen ask for feedback on their plans", "double the quality in half the time").',
     '',
     'THE CODE IN STEP 3, IN THIS SHAPE',
     '{',
