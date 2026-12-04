@@ -5338,14 +5338,31 @@ function pzAnswer(p, a, n) {   // their own answer for an area, the question tha
   }
   return '';
 }
-/* A survey number as one wide tile with its source, for a page with room (each number once per copy). */
-const statSplit = s => { const mm = String(s).match(/^([\d.]+%|\d+X)\s+(.*)$/); return mm ? [mm[1], (/%$/.test(mm[1]) ? 'of survey respondents ' : '') + mm[2]] : ['', s]; };
-function statTile(x) { if (!x) return ''; const [v, tx] = statSplit(x); return `<div class="np-lab">From FactorLab's ${new Date().getFullYear() + (new Date().getMonth() >= 9 ? 1 : 0)} survey</div><div class="pz-stats" style="grid-template-columns:1fr;margin-top:6px"><div class="pz-st">${v ? `<div class="pz-v">${esc(v)}</div>` : ''}<div class="pz-t">${esc(tx)}</div></div></div><p class="np-note">Source: ${esc(OUTLOOK.source)}.</p>`; }
-function statLine(x) { const [v, tx] = statSplit(x); return `<p class="np-p">${v ? `<b>${esc(v)}</b> ` : ''}${esc(tx.replace(/[.]+$/, ''))}. <span style="color:#5A5A5A">(${esc(OUTLOOK.source)})</span></p>`; }
-function statPool(skip, first) {   // sourced numbers not already on the copy, each once (first: the one that fits them best)
-  const used = new Set((skip || []).map(x => String(x).split(' ')[0]));
-  const all = [].concat(first || [], OUTLOOK.stats.map(x => x[0] + ' ' + x[1] + '.'), PX_AREAS.filter(a => a.stat && a.src).map(a => a.stat)).filter(Boolean);
-  const pool = all.filter((x, i) => all.findIndex(y => y.split(' ')[0] === x.split(' ')[0]) === i && !used.has(x.split(' ')[0]));
+/* Survey numbers for the extra blocks on pages with room (Trey, Dec 4, 2026: from the Nov 30 results in Gretchen's survey folder,
+   51 responses; only for the extra blocks, so page 3 keeps its own numbers). k: the topic, so a topic already on the copy isn't said twice;
+   s: the shift it fits (plan, learn, lead or all), so the ones closest to their first pick come first. */
+const FILL_SURVEY = {
+  source: 'FactorLab 2027 Survey of safety and operations leaders, October to November 2026, 51 responses',
+  stats: [
+    { k: 'people', s: 'all', v: '96%', t: 'name a workforce or leadership gap as a top project risk' },
+    { k: 'late', s: 'plan', v: '49%', t: 'say planning weaknesses reach leaders too late, tied first with changes in field conditions' },
+    { k: 'balance', s: 'plan', v: '41%', t: 'say supervisors need help balancing production and safety' },
+    { k: 'patterns', s: 'learn', v: '59%', t: 'want AI to find patterns across projects, the top AI use case' },
+    { k: 'support', s: 'lead', v: '49%', t: 'want AI to show where support is needed' },
+    { k: 'leaddev', s: 'lead', v: '65%', t: 'rank frontline leadership development a top 2027 priority' },
+    { k: 'quality', s: 'plan', v: '65%', t: 'rank higher quality and consistency of work and safety processes a top 2027 priority' },
+    { k: 'align', s: 'all', v: '3.4 of 5', t: 'average rating for how closely safety and operations work together today, against 4.8 for how much it matters' },
+    { k: 'admin', s: 'plan', v: '45%', t: 'want AI to reduce administrative work' }
+  ]
+};
+const STAT_TOPIC = [[/too late/i, 'late'], [/patterns across/i, 'patterns'], [/leadership development/i, 'leaddev'], [/administrative/i, 'admin'], [/balanc\w* production/i, 'balance']];
+const statText = x => (/%$/.test(x.v) ? 'of survey respondents ' : '') + x.t;
+function statTile(x) { if (!x) return ''; return `<div class="np-lab">From FactorLab's ${new Date().getFullYear() + (new Date().getMonth() >= 9 ? 1 : 0)} survey</div><div class="pz-stats" style="grid-template-columns:1fr;margin-top:6px"><div class="pz-st"><div class="pz-v">${esc(x.v)}</div><div class="pz-t">${esc(statText(x))}</div></div></div><p class="np-note">Source: ${esc(FILL_SURVEY.source)}.</p>`; }
+function statLine(x) { return `<p class="np-p"><b>${esc(x.v)}</b> ${esc(statText(x))}. <span style="color:#5A5A5A">(${esc(FILL_SURVEY.source)})</span></p>`; }
+function statPool(skip, shift) {   // survey numbers whose topic isn't already on the copy, each once, the ones that fit their first pick first
+  const used = new Set(); (skip || []).forEach(x => STAT_TOPIC.forEach(([re, k]) => { if (re.test(String(x))) used.add(k); }));
+  const all = FILL_SURVEY.stats.filter(x => !used.has(x.k));
+  const pool = shift ? all.filter(x => x.s === shift).concat(all.filter(x => x.s !== shift)) : all;
   let i = 0; return () => { const x = pool[i++]; return x ? [statTile(x), statLine(x)] : ''; };   // the tile, or one line when the tile won't fit
 }
 /* A plan with nothing in it yet (shown at the start of a call): what the plan will cover, in the three shifts, then a survey number. */
@@ -5411,7 +5428,7 @@ function prospectPages(p, customer) {
   if (extra.length) b1 += `<p class="np-note">Also on your list: ${esc(extra.map(x => npFit(x, 60)).filter(Boolean).join(', '))}.</p>`;
   // Fill blocks (Dec 4): what page 1 can add when the ratings, the quote or what success looks like are missing.
   const p3stats = []; chosen.forEach(a => { if (a.stat && (a.src || !customer)) p3stats.push(a.stat); }); if (!p3stats.length) p3stats.push(OUTLOOK.stats[0][0] + ' ' + OUTLOOK.stats[0][1] + '.');   // page 3 prints these
-  const nextStat = statPool(p3stats);
+  const nextStat = statPool(p3stats, chosen[0] ? PX_SHIFT[chosen[0].key] : '');
   const DOING = { 'Every crew, every day': 'Every crew talks through a plan before work, every day', 'Most crews, most days': 'Most crews talk through a plan before work, most days', 'Some crews': 'Some crews talk through a plan before work', 'Not yet': "Crews don't talk through a plan before work yet" };
   const SYSTEM = { 'Paper': 'The plan is written on paper', 'A digital form or app': 'The plan goes on a digital form or app', 'Paper and digital': 'Plans are on paper and digital' };
   const facts = [t.doing && (DOING[t.doing] || t.doing), t.system && (SYSTEM[t.system] || 'The plan is captured on ' + String(t.system).toLowerCase()), pxCalls(t) && 'What your crews do: ' + pxCalls(t)].map(x => x && npFit(x, 120)).filter(Boolean);
@@ -5525,7 +5542,7 @@ function npCustomerPages(p, customer, ctx) {
   let n = 0;
   // Fill blocks (Dec 4): answers that aren't printed anywhere else on their copy, then a sourced survey number.
   const gF = has('goal') ? d('goal') : {}, hyF = has('hypothesis') ? d('hypothesis') : {}, goodF = has('good') ? d('good') : {}, tgF = has('targets') ? d('targets') : {};
-  const areaF = pxByPain((has('goal') ? d('goal') : has('fcObjective') ? d('fcObjective') : {}).painArea), nextStat = statPool([], areaF && areaF.src ? areaF.stat : '');
+  const areaF = pxByPain((has('goal') ? d('goal') : has('fcObjective') ? d('fcObjective') : {}).painArea), nextStat = statPool([], areaF ? PX_SHIFT[areaF.key] : '');
   const listBox = (lab, xs) => { const ys = (xs || []).map(x => npFit(String(x || ''), 110)).filter(Boolean).slice(0, 4); return ys.length ? `<div class="np-lab">${esc(lab)}</div><div class="pz-facts" style="grid-template-columns:repeat(${Math.min(ys.length, 4)},minmax(0,1fr))">${ys.map(x => `<div>${esc(npCap(x.replace(/[.]+$/, '')))}.</div>`).join('')}</div>` : ''; };
 
   // ---- 01 The shared goal ----
