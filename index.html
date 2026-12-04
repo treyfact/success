@@ -4816,7 +4816,7 @@ function docWrap(p, customer, pages) {
   return docEdited(p, `<div class="doc"><div class="doc-pages">${pages.map((pg, i) => `<section class="doc-page">
     <header class="doc-head"><div><div class="doc-eyebrow">${planYear(p)} Success plan${customer ? '' : ' · internal'}</div><div class="doc-account">${esc(m.account || 'Untitled plan')}</div></div><div class="doc-logos">${their}${logo ? `<img class="doc-logo" alt="FactorLab" src="${logo}">` : ''}</div></header>
     ${pg.head ? `<div class="np-top"><div class="np-kicker">${esc(pg.kicker || '')}</div><h2 class="np-head${pg.big ? ' big' : ''}${String(pg.head).replace(/<[^>]+>/g, '').length > 150 ? ' long' : ''}">${pg.big ? pg.head : esc(pg.head)}</h2>${pg.sub ? `<p class="np-sub">${esc(pg.sub)}</p>` : ''}</div>` : pg.title ? `<h2 class="doc-title">${esc(pg.title)}</h2>` : ''}
-    <div class="doc-body">${pg.body}${(pg.fill || []).filter(Boolean).length ? `<div class="np-fills">${pg.fill.filter(Boolean).map(h => `<div class="np-fill">${h}</div>`).join('')}</div>` : ''}</div>
+    <div class="doc-body">${pg.body}${(pg.fill || []).filter(Boolean).length ? `<div class="np-fills">${pg.fill.filter(Boolean).map(h => Array.isArray(h) ? h.filter(Boolean).map((x, j) => `<div class="np-fill"${j ? ' data-or="1"' : ''}>${x}</div>`).join('') : `<div class="np-fill">${h}</div>`).join('')}</div>` : ''}</div>
     <footer class="doc-foot"><span>${foot}</span><span>Page ${i + 1} of ${n}</span></footer></section>`).join('')}</div></div>`);
 }
 /* Edit the words on the final pages (Katie, Nov 25: "let me have that to work with and then refine it"; Trey
@@ -5341,11 +5341,12 @@ function pzAnswer(p, a, n) {   // their own answer for an area, the question tha
 /* A survey number as one wide tile with its source, for a page with room (each number once per copy). */
 const statSplit = s => { const mm = String(s).match(/^([\d.]+%|\d+X)\s+(.*)$/); return mm ? [mm[1], (/%$/.test(mm[1]) ? 'of survey respondents ' : '') + mm[2]] : ['', s]; };
 function statTile(x) { if (!x) return ''; const [v, tx] = statSplit(x); return `<div class="np-lab">From FactorLab's ${new Date().getFullYear() + (new Date().getMonth() >= 9 ? 1 : 0)} survey</div><div class="pz-stats" style="grid-template-columns:1fr;margin-top:6px"><div class="pz-st">${v ? `<div class="pz-v">${esc(v)}</div>` : ''}<div class="pz-t">${esc(tx)}</div></div></div><p class="np-note">Source: ${esc(OUTLOOK.source)}.</p>`; }
+function statLine(x) { const [v, tx] = statSplit(x); return `<p class="np-p">${v ? `<b>${esc(v)}</b> ` : ''}${esc(tx.replace(/[.]+$/, ''))}. <span style="color:#5A5A5A">(${esc(OUTLOOK.source)})</span></p>`; }
 function statPool(skip, first) {   // sourced numbers not already on the copy, each once (first: the one that fits them best)
   const used = new Set((skip || []).map(x => String(x).split(' ')[0]));
   const all = [].concat(first || [], OUTLOOK.stats.map(x => x[0] + ' ' + x[1] + '.'), PX_AREAS.filter(a => a.stat && a.src).map(a => a.stat)).filter(Boolean);
   const pool = all.filter((x, i) => all.findIndex(y => y.split(' ')[0] === x.split(' ')[0]) === i && !used.has(x.split(' ')[0]));
-  let i = 0; return () => statTile(pool[i++]);
+  let i = 0; return () => { const x = pool[i++]; return x ? [statTile(x), statLine(x)] : ''; };   // the tile, or one line when the tile won't fit
 }
 /* A plan with nothing in it yet (shown at the start of a call): what the plan will cover, in the three shifts, then a survey number. */
 function emptyFill(p) {
@@ -5636,7 +5637,8 @@ function npCustomerPages(p, customer, ctx) {
     pages.push(Object.assign(npPage(++n, 'Owners and next steps', h4, m.day1 ? (before ? 'Day 1: ' + fmtDate(m.day1) + '. Confirm owners and readiness before launch.' : 'Day 1 was ' + fmtDate(m.day1) + '. Here is who does what next.') : 'Set Day 1 together, then work the list.', b, false, !!o0, 'Add Day 1 and the first milestones.'), { fill: [
       team.length ? `<div class="np-lab">Your FactorLab team</div><div class="pz-facts" style="grid-template-columns:repeat(${team.length},minmax(0,1fr))">${team.map(([nm, r]) => `<div><b>${esc(nm)}</b><br>${esc(r)}</div>`).join('')}</div>` : '',
       listBox('Where we start', sites), nextStat(),
-      `<div class="np-lab">What FactorLab does for your crews</div><p class="np-p">${esc((focusObs(p) ? '' : PX_HELPS[0] + ' ') + PX_HELPS[1])}</p>`] }));
+      [`<div class="np-lab">What FactorLab does for your crews</div><p class="np-p">${esc((focusObs(p) ? '' : PX_HELPS[0] + ' ') + PX_HELPS[1])}</p>`,
+        `<div class="np-lab">What FactorLab does for your crews</div><p class="np-p">${esc(PX_HELPS[1])}</p>`]] }));
   }
   return pages;
 }
@@ -5820,10 +5822,11 @@ function docBakeRun(html) {
   const st = bakeStage(); st.innerHTML = html; const gaps = [];
   st.querySelectorAll('.doc-page').forEach((pg, i) => {
     const body = pg.querySelector('.doc-body');
+    let kept = false;   // a block marked data-or is a shorter version of the one before it, tried only when that one didn't fit
     pg.querySelectorAll('.np-fill').forEach(f => {
-      if (pageFree(pg) < GAP_DONE) { f.remove(); return; }
-      f.classList.add('on');
-      if (body.scrollHeight > body.clientHeight + 1) f.remove();   // doesn't fit: try the next one
+      if ((f.dataset.or && kept) || pageFree(pg) < GAP_DONE) { f.remove(); if (!f.dataset.or) kept = false; return; }
+      f.classList.add('on'); kept = true;
+      if (body.scrollHeight > body.clientHeight + 1) { f.remove(); kept = false; }   // doesn't fit: try the next one
     });
     const fl = pg.querySelector('.np-fills'); if (fl && !fl.children.length) fl.remove();
     gaps.push({ n: i + 1, kicker: (pg.querySelector('.np-kicker') || {}).textContent || '', free: pageFree(pg) });
