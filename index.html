@@ -292,6 +292,15 @@ body.disc-open { overflow: hidden; } #disc[hidden] { display: none !important; }
 .disc-opt:hover { border-color: var(--navy); } .disc-opt.on { border-color: var(--navy); background: var(--navy); color: #fff; } .disc-opt.on span { color: #fff; border-color: rgba(255,255,255,.5); } .disc-opt.on em { color: #fff; }
 .disc-dig { margin-top: 34px; border: 0; background: none; font: inherit; color: var(--navy); font-weight: 600; font-size: 15px; cursor: pointer; padding: 0; } .disc-dig span { margin-left: 4px; }
 .disc-digl { margin: 10px 0 0; padding-left: 20px; color: var(--ink); font-size: 18px; line-height: 1.45; } .disc-digl li { margin: 6px 0; }
+.disc-keys { display: flex; justify-content: center; align-items: flex-start; gap: 26px; margin: -3vh auto 6vh; user-select: none; }
+.disc-keys .dk { display: flex; flex-direction: column; align-items: center; gap: 7px; transition: opacity .2s; }
+.disc-keys kbd { min-width: 46px; height: 42px; padding: 0 10px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--line); border-bottom-width: 3.5px; border-radius: 9px; background: var(--surface); color: var(--ink); font-family: inherit; font-size: 19px; font-weight: 600; line-height: 1; }
+.disc-keys kbd.w { font-size: 15px; letter-spacing: .02em; }
+.disc-keys b { font-family: 'FL Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; letter-spacing: .06em; font-size: 12px; font-weight: 600; color: var(--muted); }
+.disc-keys .dk.off { opacity: .35; }
+.disc-keys .dk.hit kbd { animation: dkHit .45s ease-out; }
+@keyframes dkHit { 0% { background: var(--navy); color: #fff; border-color: var(--navy); transform: translateY(2px); } 100% { background: var(--surface); color: var(--ink); border-color: var(--line); transform: none; } }
+@media (max-width: 760px), (hover: none) and (pointer: coarse) { .disc-keys { display: none; } }
 .disc-foot { display: flex; align-items: center; gap: 14px; padding: 12px 22px; border-top: 1px solid var(--line); background: var(--surface); }
 .disc-foot span { flex: 1; text-align: center; color: var(--muted); font-size: 14px; } .disc-foot i { display: block; font-style: normal; font-size: 12px; margin-top: 2px; }
 .disc-list h3 { font-family: 'FL Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; letter-spacing: .05em; color: var(--navy); margin: 22px 0 8px; } .disc-list ol { margin: 0; padding-left: 22px; }
@@ -6363,9 +6372,17 @@ function discDig(n) {
   return pool.filter((x, i) => x && pool.indexOf(x) === i && x !== n.q).slice(0, 4);
 }
 function discMain(seq) { return seq.filter(n => !n.branch && !n.cue); }
+/* The keys you can press, drawn as keycaps above the question (Trey, Dec 9, 2026: it wasn't clear the arrow keys work).
+   The key just pressed lights up for a moment (disc.hit), so the row teaches itself as you go. Hidden on touch screens. */
+function discKeysHtml(n) {
+  const k = (id, cap, lab, off, wide) => `<span class="dk${off ? ' off' : ''}${disc.hit === id ? ' hit' : ''}"><kbd${wide ? ' class="w"' : ''}>${cap}</kbd><b>${lab}</b></span>`;
+  if (!disc.aud) return `<div class="disc-keys" aria-hidden="true">${k('num', '1 – 2', 'Answer', false, true)}${k('esc', 'Esc', 'Close', false, true)}</div>`;
+  const count = n && !n.end ? (n.areas ? PX_OFFERED().length : (n.opts || []).length) : 0;
+  return `<div class="disc-keys" aria-hidden="true">${k('back', '&larr;', 'Back', disc.path.length < 2)}${k('next', '&rarr;', 'Next', n && n.end)}${count ? k('num', count > 9 ? '0 – 9' : '1 – ' + count, 'Answer', false, true) : ''}${n && !n.end && discDig(n).length ? k('dig', disc.dig ? '&uarr;' : '&darr;', disc.dig ? 'Hide' : 'Dig deeper') : ''}${k('esc', 'Esc', 'Close', false, true)}</div>`;
+}
 function discHtml() {
   if (!disc.aud) return `<div class="disc-top"><b class="disc-title">Discovery</b><span></span><button class="btn small" data-disc="close">Close</button></div>
-    <div class="disc-body"><div class="disc-step">Discovery questions</div><div class="disc-q">Who are you talking to?</div><div class="disc-opts">
+    <div class="disc-body">${discKeysHtml(null)}<div class="disc-step">Discovery questions</div><div class="disc-q">Who are you talking to?</div><div class="disc-opts">
     <button class="disc-opt" data-disc="aud" data-v="prospect"><span>1</span>A prospect</button><button class="disc-opt" data-disc="aud" data-v="customer"><span>2</span>A customer</button></div></div>`;
   const seq = discSeq(), main = discMain(seq), id = disc.path[disc.path.length - 1], n = seq.find(x => x.id === id) || seq[0], steps = DISC_STEPS[disc.aud];
   const seen = new Set(disc.path), done = main.filter(x => seen.has(x.id)).length, si = steps.indexOf(n.step), mins = Math.floor((Date.now() - disc.start) / 60000);
@@ -6395,10 +6412,10 @@ function discHtml() {
       ${dig.length ? `<button class="disc-dig" data-disc="dig">${disc.dig ? 'Hide' : 'Dig deeper'} <span>${disc.dig ? '&uarr;' : '&darr;'}</span></button>${disc.dig ? `<ul class="disc-digl">${dig.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}` : ''}`;
   }
   const at = n.cue ? '' : n.branch ? 'Follow-up' : 'Question ' + (main.indexOf(n) + 1) + ' of ' + main.length;
-  return top + `<div class="disc-body">${body}</div>
-    <div class="disc-foot"><button class="btn" data-disc="back" ${disc.path.length > 1 ? '' : 'disabled'}>&larr; Back</button><span>${at}<i>&larr; &rarr; to move${n.opts || n.areas ? ' · number keys to answer' : ''}${!n.end && discDig(n).length ? ' · &darr; dig deeper' : ''} · Esc to close</i></span><button class="btn primary" data-disc="next" ${n.end ? 'disabled' : ''}>Next &rarr;</button></div>`;
+  return top + `<div class="disc-body">${discKeysHtml(n)}${body}</div>
+    <div class="disc-foot"><button class="btn" data-disc="back" ${disc.path.length > 1 ? '' : 'disabled'}>&larr; Back</button><span>${at}</span><button class="btn primary" data-disc="next" ${n.end ? 'disabled' : ''}>Next &rarr;</button></div>`;
 }
-function discDraw() { const el = document.getElementById('disc'); if (el && disc) el.innerHTML = discHtml(); }
+function discDraw() { const el = document.getElementById('disc'); if (el && disc) { el.innerHTML = discHtml(); disc.hit = ''; } }
 let discTick = 0;
 function openDisc(on) {
   let el = document.getElementById('disc');
@@ -6432,6 +6449,7 @@ document.addEventListener('keydown', e => {
   if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   const k = e.key, seq = discSeq(), n = disc.aud && seq.find(x => x.id === disc.path[disc.path.length - 1]);
   let hit = true;
+  disc.hit = k === 'ArrowRight' || k === ' ' || k === 'Enter' || k === 'PageDown' ? 'next' : k === 'ArrowLeft' || k === 'PageUp' || k === 'Backspace' ? 'back' : k === 'ArrowDown' || k === 'ArrowUp' ? 'dig' : /^[0-9]$/.test(k) ? 'num' : '';
   if (k === 'Escape') { if (disc.all) disc.all = false; else { openDisc(false); e.preventDefault(); e.stopPropagation(); return; } }
   else if (!disc.aud && (k === '1' || k === '2')) { disc.aud = k === '1' ? 'prospect' : 'customer'; disc.path = ['open']; }
   else if (k === 'ArrowRight' || k === ' ' || k === 'Enter' || k === 'PageDown') { if (disc.aud) discNext(); }
