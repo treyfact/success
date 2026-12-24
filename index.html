@@ -495,6 +495,8 @@ body.disc-open { overflow: hidden; } #disc[hidden] { display: none !important; }
 .agree-help { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; }
 .agree-when { display: block; font-size: 12px; color: var(--green); margin-top: 2px; }
 .ready-list label.agree { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.own-show { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; margin: 12px 0 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.own-show input { margin-top: 3px; flex: none; accent-color: var(--green); }
 .ready-list label.agree input { margin-top: 2px; flex: none; accent-color: var(--green); }
 
 /* ---------- Present view ---------- */
@@ -2505,6 +2507,11 @@ const PX_ACT_FIELD = { plan: 'actPlan', learn: 'actLearn', lead: 'actLead' };
 // follow what they said). Trey's mapping, a draft for Brian.
 const PX_ACT_NEAR = { pxPaper: 'planCoach', pxChange: 'planInput', pxLate: 'leadRoutine', pxObserve: 'learnGap', pxLessons: 'learnRight', pxBench: 'leadRecognize', pxSilo: 'leadExpect' };
 const NP_SHIFT_LABELS = [['plan', 'Better planning'], ['learn', 'Better learning'], ['lead', 'Better leadership']];   // the same three as NP_SHIFTS, needed before it
+/* A small company isn't told to watch five foremen when it has three. */
+function pxFirst(p, t) {
+  if (!isExact(p)) return t; const v = String((p.data.pxWho || {}).leaders || '').toLowerCase(), w = v.match(/\d+/) || (v.match(/[a-z]+/g) || []).filter(x => NUM_WORDS[x] != null).map(x => [NUM_WORDS[x]])[0], n = w ? +w[0] : 0;
+  return n && n < 5 ? t.replace(/\bfive foremen\b/, 'your foremen') : t;
+}
 function pxActFor(p, k) {   // the activity page 3 shows for a shift, or null
   const list = PX_ACTS[k] || [], d = p.data.pxNext || {}, pick = String(d[PX_ACT_FIELD[k]] || '').trim();
   if (!list.length) return null;
@@ -2983,6 +2990,11 @@ const ANSWER_TYPES = { text: 'Short answer', textarea: 'Long answer', list: 'Lis
 /* Ready check: what "ready to share" means. */
 /* Barry's test for a plan: how we'll be successful, who does what, by when, and how we'll know it happened. */
 const PROMISE_WORDS = /\b(guarantee[ds]?|promise[ds]?|double[ds]?|triple[ds]?|half the time|zero (incidents|injuries|accidents))\b/i;
+/* Fewer injuries is never something we promise (CLAUDE.md): "injury rate falls by half", "cut recordables 20%". A form
+   or a report about incidents is fine. */
+const INJ = "(?:injur(?:y|ies)|incidents?|accidents?|recordables?|trir|emr)(?![\\s-]+(?:forms?|reports?|reporting|data|cards?|reviews?|logs?|paperwork|management|investigations?))\\b", INJ_DOWN = "(?:falls?|drops?|goes down|go down|down|cuts?|cutting|reduc\\w+|fewer|less|lower\\w*|halv\\w+|halve|half|prevent\\w*|eliminat\\w+|zero|no more|stops?)";
+const INJURY_PROMISE = new RegExp("\\b" + INJ + "(?:\\W+[\\w%]+){0,3}?\\W+" + INJ_DOWN + "\\b|\\b" + INJ_DOWN + "(?:\\W+[\\w%]+){0,4}?\\W+" + INJ, 'i');
+const promiseHit = t => PROMISE_WORDS.test(t) || INJURY_PROMISE.test(t);
 /* The customer's yes at each step of the Daily Planning Success Guide (its decision checkpoints).
    Ticked on the ready check, saved in meta.agreed as { key: 'YYYY-MM-DD' }. Not part of the ready count:
    later checkpoints (like the improvement priorities) only come after the plan is shared. */
@@ -3024,6 +3036,8 @@ function vagueFlags(plan) {
   });
   return out;
 }
+/* A follow-up date that has already gone by: said plainly, or ''. */
+function pxPast(p) { const x = (p.data.pxNext || {}).date; return x && x < localIso(new Date()) ? 'The date on it, ' + fmtDate(x) + ', has passed: set the next one' : ''; }
 function readyChecks(plan) {
   const d = k => plan.data[k] || {};
   const owners = (d('owners').rows || []).filter(r => r.role);
@@ -3036,7 +3050,7 @@ function readyChecks(plan) {
     (d('fcValue').rows || []).map(r => [r.target, 'fcValue']),
     [[d('goal').test30, 'goal'], [d('hypothesis').result, 'hypothesis'], [d('fcValue').line, 'fcValue']],
     ['goal', 'fcObjective'].map(k => (d(k).proof || []).map(r => [r.what, k])).flat()
-  ).filter(x => x[0] && vis.includes(x[1]) && PROMISE_WORDS.test(x[0]));
+  ).filter(x => x[0] && vis.includes(x[1]) && promiseHit(x[0]));
   const proofSec = vis.includes('goal') ? 'goal' : 'fcObjective', proofRows = (d(proofSec).proof || []).filter(r => (r.what || '').trim());
   const seenSec = vis.includes('targets') ? 'targets' : 'fcMeasures', seenRows = (d(seenSec).seen || []).filter(r => (r.what || '').trim()), seenBad = seenRows.find(r => SEEN_MONEY.test(r.what));
   const left = isExact(plan) ? [] : startingLeft(plan), noWho = msAll.filter(m => !m.who).length;
@@ -3070,7 +3084,7 @@ function readyChecks(plan) {
     { id: 'pxTop', label: 'Their top pains are picked (up to three)', ok: pxChosen(plan).length > 0, sec: 'pxTop' },
     { id: 'pxMoment', label: 'The line that stuck with you, in their exact words (it goes on the cover)', ok: !!String(d('pxTop').moment || '').trim(), sec: 'pxTop' },
     ...pxChosen(plan).map(a => ({ id: 'px-' + a.key, label: 'Their answers on: ' + a.pain.toLowerCase(), ok: ['q1', 'q2', 'q3'].filter(k => (d(a.key)[k] || '').trim()).length >= 2, tip: 'Two of the three questions is enough.', sec: a.key })),
-    { id: 'pxNext', label: 'The follow-up meeting is booked', ok: !!d('pxNext').date, sec: 'pxNext' },
+    { id: 'pxNext', label: 'The follow-up meeting is booked', ok: !!d('pxNext').date && !pxPast(plan), tip: pxPast(plan), sec: 'pxNext' },
     { id: 'proof', label: "They've said what would tell them it worked, and each one says a number or something they'll see and hear", ok: proofRows.length > 0 && proofRows.every(r => r.kind), tip: proofRows.some(r => !r.kind) ? 'Pick a kind for each one' : '', sec: proofSec },
     ...(seenRows.length ? [{ id: 'seenwords', label: "What they've seen is in their words, not dollar figures or percentages", ok: !seenBad, tip: seenBad ? 'Check "' + trunc(seenBad.what, 50) + '"' : '', sec: seenSec }] : []),
     (() => { const fl = vagueFlags(plan); return { id: 'pxClear', label: "Everything on their copy makes sense to someone who wasn't on the call", ok: !fl.length, tip: fl.length ? `"${fl[0].hit}" in ${fl[0].label}: say what it was, or fill in what it's about.` + (fl.length > 1 ? ` ${fl.length - 1} more after this one.` : '') : '', sec: fl.length ? fl[0].sec : 'basics' }; })(),
@@ -3949,11 +3963,13 @@ function sectionHtml(p, s) {
     ${s.intro ? `<p class="sec-intro">${esc(s.intro)}</p>` : ''}`;
   html += askBoxHtml(p, s);
   if (s.hint) html += `<div class="hint">${esc(s.hint)}</div>`;
+  if (stepOff(p, s.key)) html += `<div class="hint">You took this step out of the plan. Your answers are kept here and stay off their copy. <button class="qs-more" data-action="step-back" data-key="${esc(s.key)}">Put it back</button></div>`;
+  html += ownShowHtml(p, s.key);
   html += headStripHtml(p, s.key);
   if (s.key === 'milestones') {
     const phases = d.phases || {};
     const now = PHASES.findIndex(ph => (phases[ph.key] || []).some(m => !m.done));
-    html += `<div class="field"><div class="field-label">Milestones${visTag('milestones', 'phases')}${unsureTag('milestones', 'phases')}</div>${isExact(p) ? '<div class="help">Starting text stays off their copy until you edit it, tick it or keep it.</div>' : ''}${PHASES.map((ph, i) => phaseHtml(p, ph, phases[ph.key] || [], i, i === now)).join('')}</div>`;
+    html += `<div class="field"><div class="field-label">Milestones${visTag('milestones', 'phases')}${unsureTag('milestones', 'phases')}</div>${isExact(p) ? '<div class="help">Starting text stays off their copy until you edit it, tick it or keep it. A date prints only when you type one: the stage\'s dates are just a guide for you.</div>' : ''}${PHASES.map((ph, i) => phaseHtml(p, ph, phases[ph.key] || [], i, i === now)).join('')}</div>`;
     html += `<div class="field-label" style="margin-top:18px">The rhythm underneath</div>`;
     ['weekly', 'monthly', 'quarterly'].forEach(k => {
       const fh = fieldHtml(s, s.fields.find(f => f.key === k), d);
@@ -4340,6 +4356,7 @@ function customHtml(p, c) {
   return `<div class="sec-branch">Your branch</div>
     <div class="sec-head"><h2>${esc(c.title || 'Untitled branch')}</h2></div>
     <p class="sec-intro">Anything this account needs that the standard plan doesn't cover. It shows up on the map as its own branch.</p>
+    ${ownShowHtml(p, 'custom:' + c.id)}
     <div class="field"><label>Branch name</label><input type="text" data-custom="${c.id}" data-ckey="title" value="${esc(c.title)}" placeholder="e.g. Permits rollout, Incident data"></div>
     <div class="field"><label>Items</label>${listHtml(c.items || [], `data-custom="${c.id}" data-ckey="items"`, 'Add an item')}</div>
     <div class="notes field"><label>Notes and open questions</label><textarea data-custom="${c.id}" data-ckey="notes">${esc(c.notes || '')}</textarea></div>
@@ -4349,7 +4366,7 @@ function customHtml(p, c) {
 /* Where each answer goes (Scott F, Dec 3: "How does it know what I want the customer to see?"). A small tag beside
    each question: On their copy, or FactorLab only. Worked out by testing, not by hand: for every question, their copy
    (presentHtml(p, true)) was drawn with and without an answer, in guided, grow, renew, quick, Flintco, custom and
-   prospect plans; any change at all counts as On their copy. Notes boxes and steps of your own never reach their copy.
+   prospect plans; any change at all counts as On their copy. Notes boxes never reach their copy, and steps of your own do only when the CSM ticks Show this on their copy.
    A question added later has no tag until it's tested again the same way. pxNext.segment changes which moves page 3
    leads with but never prints, so it reads "Shapes their copy". In a FactorLab only step, only the exceptions are tagged. */
 const VIS_ON = new Set('align.good align.why comms.rows comms.rule experiments.rows fcConverge.media fcConverge.moving fcConverge.order fcGovern.impl fcGovern.message fcGovern.sponsor fcGovern.workstreams fcIncidents.exposure fcIncidents.incidents fcIncidents.rca fcIncidents.sources fcIncidents.when fcMeasures.rows fcMeasures.seen fcObjective.asks fcObjective.cost fcObjective.helps fcObjective.objective fcObjective.pain fcObjective.painArea fcObjective.priorities fcObjective.proof fcObjective.today fcPunch.rows fcRhythm.rhythm fcSimplify.aims fcSimplify.systems fcStandards.micro fcStandards.permits fcStandards.practices fcStandards.study fcTrades.benefits fcTrades.count fcTrades.partners fcValue.line fcValue.rows fcYearEnd.becomes fcYearEnd.loop fcYearEnd.report goal.asks goal.cost goal.pain goal.painArea goal.plate goal.priorities goal.proof goal.test30 goal.today goal.words goal.wordsAbout good.benchmark good.convPri good.goodTape good.planPri good.standard hypothesis.improve hypothesis.less hypothesis.more hypothesis.result loop.channel loop.how meta.account meta.backup meta.contact meta.csm meta.day1 milestones.monthly milestones.phases milestones.quarterly milestones.weekly milestones.workbooks owners.rows pxBench.q1 pxBench.q2 pxBench.q3 pxChange.q1 pxChange.q2 pxChange.q3 pxLate.q1 pxLate.q2 pxLate.q3 pxLessons.q1 pxLessons.q2 pxLessons.q3 pxNext.actLead pxNext.actLearn pxNext.actPlan pxNext.date pxNext.them pxObserve.q1 pxObserve.q2 pxObserve.q3 pxPaper.q1 pxPaper.q2 pxPaper.q3 pxToday.callIt pxToday.doing pxToday.score pxToday.system pxToday.target pxToday.together pxToday.working pxToday.worth pxTop.areas pxTop.cost pxTop.moment pxTop.momentWho pxTop.momentWhy pxTop.pain pxWho.contact pxWho.leaders pxWho.others pxWho.role recognition.channel recognition.forWhat recognition.often recognition.reward recognition.wins results.next results.roadmap results.rows rolloutProjects.approver rolloutProjects.gate rolloutProjects.rows rolloutSetup.admin rolloutSetup.rows rolloutSteps.rows rolloutTraining.rows rolloutTraining.videos scope.first scope.firstOther scope.next scope.reach scope.sites scope.stop scope.systems targets.measures targets.outcome targets.seen trades.partners trades.support'.split(' '));
@@ -4362,6 +4379,8 @@ const VIS_LIVE = new Set('meta.account pxNext.actLead pxNext.actLearn pxNext.act
 function visTag(sec, key, internal) {
   const k = (String(sec).startsWith('own-') ? 'own' : sec) + '.' + key;
   const p = cur(), ex = isExact(p);
+  if (ex && !internal && key !== '#notes' && String(sec).startsWith('own-') && ownOn(p, sec)) return '<span class="vis on" title="Your answer here can appear on what they receive.">On their copy</span>';
+  if (ex && !internal && sec !== 'meta' && stepOff(p, sec)) return '<span class="vis off" title="This step was taken out of the plan, so it stays off their copy.">FactorLab only</span>';
   if (ex && p.meta.template === 'prospect' && ['meta.csm', 'meta.contact', 'meta.backup'].includes(k)) return '<span class="vis off" title="Only FactorLab sees this. It never reaches their copy.">FactorLab only</span>';
   if (ex && VIS_EX_OFF.has(k)) return internal ? '' : '<span class="vis off" title="Only FactorLab sees this. It never reaches their copy.">FactorLab only</span>';
   if (ex && pgFilled(p) && !VIS_LIVE.has(k) && (HEAD_TAG[k] || VIS_ON.has(k))) return `<span class="vis if" title="Their pages use the lines from the call, not this box. If you change it, your answer prints instead, unless you already edited that line under Check every line.">${HEAD_TAG[k] || 'On their copy'} if you change it</span>`;
@@ -4468,7 +4487,7 @@ function phaseHtml(p, ph, items, i, isNow) {
   const open = k in foldOpen ? foldOpen[k] : isNow;
   return `<details class="phase" data-fold="${k}" ${open ? 'open' : ''}><summary class="phase-head"><b>${i + 1}. ${esc(ph.label)}</b><span>${esc(ph.when)}${date ? ' · ' + esc(date) : ''}</span><span class="phase-count">${items.length ? done + ' of ' + items.length + ' done' : 'None yet'}</span></summary>
     ${starting > 1 ? `<div class="phase-keep"><button class="qs-more" data-action="keep-phase" data-ms="${ph.key}">Keep all ${starting} as they are</button></div>` : ''}
-    ${items.map((m, j) => `<div class="ms ${m.done ? 'done' : ''}"><input type="checkbox" data-ms="${ph.key}" data-idx="${j}" data-mkey="done" ${m.done ? 'checked' : ''} title="Done"><input type="text" data-ms="${ph.key}" data-idx="${j}" data-mkey="text" value="${esc(m.text)}" aria-label="Milestone"><input type="text" class="ms-when" data-ms="${ph.key}" data-idx="${j}" data-mkey="when" value="${esc(m.when || '')}" placeholder="${m.when != null ? 'When?' : esc((date || ph.when).replace(/^By /, ''))}" aria-label="When, if a date was agreed">${msWhoHtml(ph.key, j, m)}${msIsStarting(ph.key, m) ? `<button class="start-tag" data-action="keep-ms" data-ms="${ph.key}" data-idx="${j}" title="This is the starting text. Edit it, or keep it as it is.">Starting text: keep it</button>` : ''}<button class="x" title="Remove" data-action="remove-ms" data-ms="${ph.key}" data-idx="${j}">&times;</button></div>`).join('')}
+    ${items.map((m, j) => `<div class="ms ${m.done ? 'done' : ''}"><input type="checkbox" data-ms="${ph.key}" data-idx="${j}" data-mkey="done" ${m.done ? 'checked' : ''} title="Done"><input type="text" data-ms="${ph.key}" data-idx="${j}" data-mkey="text" value="${esc(m.text)}" aria-label="Milestone"><input type="text" class="ms-when" data-ms="${ph.key}" data-idx="${j}" data-mkey="when" value="${esc(m.when || '')}" placeholder="${m.when != null || isExact(p) ? 'When?' : esc((date || ph.when).replace(/^By /, ''))}" aria-label="When, if a date was agreed">${msWhoHtml(ph.key, j, m)}${msIsStarting(ph.key, m) ? `<button class="start-tag" data-action="keep-ms" data-ms="${ph.key}" data-idx="${j}" title="This is the starting text. Edit it, or keep it as it is.">Starting text: keep it</button>` : ''}<button class="x" title="Remove" data-action="remove-ms" data-ms="${ph.key}" data-idx="${j}">&times;</button></div>`).join('')}
     <button class="btn small ghost" data-action="add-ms" data-ms="${ph.key}">+ Add a milestone</button>
     <div style="margin-top:6px"><span class="tl-gate">${esc(ph.gate)}</span></div></details>`;
 }
@@ -4519,7 +4538,7 @@ function tailorHtml(p, checks) {
     ...(PX_SEGMENTS.length ? [{ label: 'Which kind of company they are (it picks the activities on page 3)', ok: !!nx.segment, sec: 'pxNext' }] : []),
     { label: 'The three moves on page 3 fit what they told you', ok: null, act: 'present' },
     ...(clear ? [{ label: clear.label, ok: clear.ok, tip: clear.tip, sec: clear.sec }] : []),
-    { label: 'The follow-up meeting is booked', ok: !!nx.date, sec: 'pxNext' }
+    { label: 'The follow-up meeting is booked', ok: !!nx.date && !pxPast(p), tip: pxPast(p), sec: 'pxNext' }
   ];
   const done = items.filter(c => c.ok).length, of = items.filter(c => c.ok !== null).length;
   return `<div class="fin-tailor"><div class="fin-h">Before you send it, about 15 minutes · ${done} of ${of} done · tap a line to fix it</div>
@@ -5492,7 +5511,7 @@ function prospectPages(p, customer) {
   const facts = [t.doing && (DOING[t.doing] || t.doing), t.system && (SYSTEM[t.system] || 'The plan is captured on ' + String(t.system).toLowerCase()), pxCalls(t) && 'What your crews do: ' + pxCalls(t)].map(x => x && npFit(x, 120)).filter(Boolean);
   const f1 = [
     facts.length ? `<div class="np-lab">How your crews plan today</div><div class="pz-facts" style="grid-template-columns:repeat(${facts.length},minmax(0,1fr))">${facts.map(x => `<div>${esc(x.replace(/[.]+$/, ''))}.</div>`).join('')}</div>` : '',
-    chosen.length ? `<div class="np-lab">What matters most to you, in your order</div><div class="pz-t3s" style="grid-template-columns:repeat(${chosen.length},minmax(0,1fr))">${chosen.map((a, i) => `<div class="pz-t3"><span>${i + 1}</span><b>${esc(a.pain)}</b>${a.why ? `<p>${esc(a.why)}</p>` : ''}</div>`).join('')}</div>` : '',
+    chosen.length ? `<div class="np-lab">What matters most to you${isExact(p) ? '' : ', in your order'}</div><div class="pz-t3s" style="grid-template-columns:repeat(${chosen.length},minmax(0,1fr))">${chosen.map((a, i) => `<div class="pz-t3"><span>${i + 1}</span><b>${esc(a.pain)}</b>${a.why ? `<p>${esc(a.why)}</p>` : ''}</div>`).join('')}</div>` : '',
     nextStat()];
   if (!b1 && !customer && !f1.some(Boolean)) b1 = '<p class="doc-empty">Fill in Where they are today and Their top three.</p>';
   const painP = headFit(top.pain, 1) ? hlOk(top.pain) : '', costP = hlOk(top.cost);   // their words lead page 1 only when they fit one short sentence
@@ -5542,7 +5561,7 @@ function prospectPages(p, customer) {
   // activities keeps the move of the area they picked for it. Until then, one move per area they picked.
   const shiftOf = a => PX_SHIFT[a.key] || 'plan';
   const moves = pxActsOn()
-    ? NP_SHIFTS.slice().sort((x, y) => (y.key === gap) - (x.key === gap)).map(s => { const a = pxActFor(p, s.key), c = chosen.find(x => shiftOf(x) === s.key); return a ? { move: a.title, first: a.first, shift: s.key } : c ? { move: c.move, first: c.first, shift: s.key } : null; }).filter(Boolean)
+    ? NP_SHIFTS.slice().sort((x, y) => (y.key === gap) - (x.key === gap)).map(s => { const a = pxActFor(p, s.key), c = chosen.find(x => shiftOf(x) === s.key); return a ? { move: a.title, first: pxFirst(p, a.first), shift: s.key } : c ? { move: c.move, first: c.first, shift: s.key } : null; }).filter(Boolean)
     : chosen.map(a => ({ move: a.move, first: a.first, shift: shiftOf(a) }));
   if (moves.length || !customer) {
     const words = ['One move', 'Two moves', 'Three moves'][moves.length - 1] || 'Three moves';
@@ -5555,21 +5574,23 @@ function prospectPages(p, customer) {
       : '<p class="doc-empty" style="margin-top:10px">Pick their top three in the plan builder.</p>';
     const st2 = stats.slice(0, 2);
     if (st2.length) b3 += `<div class="pz-stats" style="grid-template-columns:repeat(${st2.length},minmax(0,1fr))">${st2.map(s => { const [v, tx] = split(s[0]); return `<div class="pz-st">${v ? `<div class="pz-v">${esc(v)}</div>` : ''}<div class="pz-t">${esc(tx)}${s[1] ? ' <i>(source to confirm)</i>' : ''}</div></div>`; }).join('')}</div><p class="np-note">Source: ${esc(OUTLOOK.source)}.</p>`;
-    if (extra.length) b3 += `<p class="np-note">Also on your list: ${esc(extra.map(x => npFit(x, 60)).filter(Boolean).join(', '))}.${isExact(p) ? '' : " We'll cover it at our next meeting."}</p>`;
+    const extraL = extra.map(x => isExact(p) ? String(x).trim().replace(/[.]+$/, '') : npFit(x, 60)).filter(Boolean);   // their own concern prints whole, never as a blank
+    if (extraL.length) b3 += `<p class="np-note">Also on your list: ${esc(extraL.join(', '))}.${isExact(p) ? '' : " We'll cover it at our next meeting."}</p>`;
     // Fill: more of Brian's activities for their biggest gain (the ones not already shown as a move), then a number.
     const shownT = new Set(moves.map(x => x.move)), moreActs = pxActsOn() && gap ? (PX_ACTS[gap] || []).filter(a => !shownT.has(a.title) && a.first).slice(0, 2) : [];
-    const f3 = [moreActs.length ? `<div class="np-lab">More ways to start on ${esc(((NP_SHIFTS.find(x => x.key === gap) || {}).label || '').toLowerCase())}</div><div class="pz-more" style="grid-template-columns:repeat(${moreActs.length},minmax(0,1fr))">${moreActs.map(a => `<div><b>${esc(a.title)}</b><p>${esc(a.first)}</p></div>`).join('')}</div>` : '', moves.length ? nextStat() : ''];
+    const f3 = [moreActs.length ? `<div class="np-lab">More ways to start on ${esc(((NP_SHIFTS.find(x => x.key === gap) || {}).label || '').toLowerCase())}</div><div class="pz-more" style="grid-template-columns:repeat(${moreActs.length},minmax(0,1fr))">${moreActs.map(a => `<div><b>${esc(a.title)}</b><p>${esc(pxFirst(p, a.first))}</p></div>`).join('')}</div>` : '', moves.length ? nextStat() : ''];
     pages.push(Object.assign(npPage(++n, 'How to close the gaps', pzEsc2(hlPick(p, 'px3', [[1, words + ' you can start this week.'], [1, words + ' your foremen can try on Monday.']])), moves.length ? `You can do ${all} without new software. ${moves.length > 1 ? "They're" : "It's"} what the best teams do.` : '', b3, true), { fill: f3 }));
   }
 
   // ---- 04 Where FactorLab fits: introduce it, don't pitch it (Brian, Nov 18: the plan is walked through at the
   // third conversation; showing how SmartTagIt drives it, and the offer, wait for the fourth). No offer (Keith). ----
-  const bring = (npFit(w.others, 80) || npFit(nx.them, 80))   // the people who should see it but weren't on the call come first
+  const bare = v => isExact(p) ? String(v || '').replace(/\s*\([^)]*\)/g, '').trim() : v;   // a remark in brackets about a person never prints
+  const bring = (npFit(bare(w.others), 80) || npFit(bare(nx.them), 80))   // the people who should see it but weren't on the call come first
 .replace(/\btheir\b/gi, 'your').replace(/\bthem\b/gi, 'you');   // written to the reader
   const nextL = isExact(p) ? pgUse(p, 'p4.next', [], customer) : [];   // what was agreed for the meeting, when somebody said
   const openL = isExact(p) ? pgUse(p, 'p4.open', [], customer) : [];
   let b4 = (openL.length ? `<div class="ex-b"><div class="np-l">Still to settle</div><div class="pz-facts" style="grid-template-columns:repeat(${Math.min(openL.length, 2)},minmax(0,1fr));margin-bottom:14px">${openL.map(l => `<div><span data-sp="p4.open:${esc(l.id)}.text">${esc(l.row.text)}</span></div>`).join('')}</div></div>` : '') + `<div class="pz-p4"><div><div class="np-l">What FactorLab does</div><p>${esc(PX_WHY(yr))} ${esc(PX_HELPS[1])}</p></div>
-    <div class="pz-next"><div class="np-lab">${nextL.length || nx.date || !isExact(p) ? 'At our next meeting' : 'What we can show you next'}</div><div class="pz-dt">${nx.date ? esc(pzDay(nx.date)) : "Let's pick a time"}</div><ul>${nextL.length ? nextL.map(l => `<li data-sp="p4.next:${esc(l.id)}.text">${esc(l.row.text)}</li>`).join('') : PX_NEXT_SHOW.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${bring ? `<div class="pz-bring">Worth inviting: <b>${esc(bring)}</b></div>` : ''}</div></div>
+    <div class="pz-next"><div class="np-lab">${nextL.length || !isExact(p) ? 'At our next meeting' : nx.date ? 'Our next meeting' : 'What we can show you next'}</div><div class="pz-dt">${nx.date ? esc(pzDay(nx.date)) : "Let's pick a time"}</div>${isExact(p) && nx.date && !nextL.length ? '<div class="np-lab" style="margin-top:8px">What we can show you</div>' : ''}<ul>${nextL.length ? nextL.map(l => `<li data-sp="p4.next:${esc(l.id)}.text">${esc(l.row.text)}</li>`).join('') : PX_NEXT_SHOW.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${bring ? `<div class="pz-bring">Worth inviting: <b>${esc(bring)}</b></div>` : ''}</div></div>
     <div class="np-l pz-tlh">If you'd like our help: ${spanOf(p) === '6m' ? 'your first 6 months' : spanOf(p) === '1y' ? 'your first year' : 'the first 90 days'}</div><div class="pz-tl n${pxStages(p).length}">${pxStages(p).map(x => `<div class="pz-node"><div class="pz-dot"></div><div class="np-when">${esc(x.when)}</div><h3>${esc(x.title)}</h3><p>${esc(x.does)}</p><div class="pz-get">You get: ${esc(x.get.charAt(0).toLowerCase() + x.get.slice(1).replace(/[.]+$/, ''))}${x.when === 'By day 90' && target ? `, measured against the goal you set: ${target} out of 10` : ''}.</div></div>`).join('')}</div>`;
   pages.push(Object.assign(npPage(++n, 'Where FactorLab fits', pzEsc2("You can start these on your own. FactorLab shows you they're working, crew by crew."), '', b4, true), { fill: [nextStat()] }));
 
@@ -5770,7 +5791,8 @@ const PG_SPOTS = [
   { k: 'c4.ideas', pg: 4, label: 'Ideas to try', max: 4, cols: [['text', 'the idea', 110]], ask: 'Ideas somebody raised that were not decided.' },
   { k: 'c5.groups', pg: 5, label: 'Who does what', max: 6, cols: [['group', 'the group', 44], ['ask', 'what they were asked to do', 150], ['why', "why it's good for them", 130], ['who', 'who trains or helps them', 44], ['when', 'when', 30]], ask: 'Only groups the call talked about.' },
   { k: 'c5.setup', pg: 5, label: 'Setup and access', max: 6, cols: [['item', 'what has to be set up', 60], ['need', 'Yes or To decide', 14], ['them', 'who on their side', 50], ['us', 'who at FactorLab', 50], ['status', 'Not started, In progress, Tested or Done', 20]], ask: 'Only setup items the call talked about.' },
-  { k: 'c5.projects', pg: 5, label: 'Projects', max: 40, cols: [['project', 'the project', 60], ['region', 'region', 30], ['lead', 'who leads it', 60], ['crews', 'crews and languages', 60], ['launch', 'launch date', 30], ['status', 'status', 20]], ask: 'Only projects named on the call.' }
+  { k: 'c5.projects', pg: 5, label: 'Projects', max: 40, cols: [['project', 'the project', 60], ['region', 'region', 30], ['lead', 'who leads it', 60], ['crews', 'crews and languages', 60], ['launch', 'launch date', 30], ['status', 'status', 20]], ask: 'Only projects named on the call.' },
+  { k: 'c6.own', pg: 6, label: 'From your own steps', max: 60, live: true, cols: [['step', 'the step', 80], ['label', 'the question', 140], ['text', 'the answer', 500]] }   // live: always the CSM's own answers, never asked of the AI
 ];
 const PX_SPOTS = [
   { k: 'p1.head', pg: 1, label: 'Headline', n: 90, ask: 'One complete sentence written to them: what gets in their way today, the way they said it.' },
@@ -5784,13 +5806,13 @@ const PX_SPOTS = [
 ];
 const pgDefs = p => p.meta.template === 'prospect' ? PX_SPOTS : PG_SPOTS;
 const pgDef = (p, k) => pgDefs(p).find(x => x.k === k);
-const PG_NAMES = { c: ['', 'The shared goal', 'How it will work', "How we'll know it's working", 'Owners and next steps', 'Rollout details'], p: ['', 'What we heard', 'Where you stand', 'How to close the gaps', 'Where FactorLab fits'] };
+const PG_NAMES = { c: ['', 'The shared goal', 'How it will work', "How we'll know it's working", 'Owners and next steps', 'Rollout details', 'Also in your plan'], p: ['', 'What we heard', 'Where you stand', 'How to close the gaps', 'Where FactorLab fits'] };
 const pgName = (p, n) => PG_NAMES[p.meta.template === 'prospect' ? 'p' : 'c'][n] || '';   // by name: a page with nothing on it is left out, so its number can change
 const pgStore = p => p.meta.pages || (p.meta.pages = { lines: [] });
 const pgAll = p => ((p.meta.pages || {}).lines) || [];
 /* A line that waits: the AI wasn't sure, or a check flagged it, and nobody has confirmed it yet. */
 const pgWaits = l => !l.ok && (l.sure === false || (l.flags || []).length > 0);
-const pgMain = (def, l) => def && def.cols ? String((l.row || {})[def.cols[0][0]] || '').trim() : String(l.text || '').trim();
+const pgMain = (def, l) => def && def.live ? pgFull(def, l) : def && def.cols ? String((l.row || {})[def.cols[0][0]] || '').trim() : String(l.text || '').trim();
 const pgFull = (def, l) => def && def.cols ? def.cols.map(c => String((l.row || {})[c[0]] || '').trim()).filter(Boolean).join(' · ') : String(l.text || '').trim();
 const PG_SAY = { side: v => /^us$|factorlab/i.test(v) ? 'FactorLab' : /^(them|customer|their side)$/i.test(v) ? '' : v, kind: v => proofTag(/^see$/i.test(v) ? 'see' : v), shift: v => (NP_SHIFTS.find(s => lowTrim(v).startsWith(s.key)) || {}).label || v };
 const pgShow = (def, l) => def && def.cols ? def.cols.map(c => { const v = String((l.row || {})[c[0]] || '').trim(); return v && PG_SAY[c[0]] ? PG_SAY[c[0]](v) : v; }).filter(Boolean).join(' · ') : pgFull(def, l);
@@ -5858,6 +5880,39 @@ function startCells(p, sec, f) {   // rows someone wrote in that still carry our
   return touchedRows(p, sec, f.key).filter(r => { const d = defs.find(x => x[k0] === r[k0]); return d && f.columns.some(c => c.key !== k0 && d[c.key] && String(r[c.key] || '').trim() === String(d[c.key]).trim()); }).length;
 }
 
+/* Our starting words are written for FactorLab. When a CSM keeps one, their copy says it to the reader. Only our exact
+   words change here, never anything somebody typed. */
+const OUR_YOU = {
+  'Plan drafted with the customer': 'Plan drafted together',
+  'Their regions next to the FactorLab benchmark': 'Your regions next to the FactorLab benchmark',
+  'Regions, business units and projects set up the way they run the work.': 'Regions, business units and projects set up the way you run the work.',
+  'People sign in the way they already do (single sign-on if they use it), tested before training.': 'People sign in the way they already do (single sign-on if you use it), tested before training.',
+  'Connections to their systems': 'Connections to your systems',
+  'Their forms built and tried by a field leader before launch.': 'Your forms built and tried by a field leader before launch.',
+  'The app is on the devices crews use, including personal phones if they allow it.': 'The app is on the devices crews use, including personal phones if you allow it.',
+  'A last run-through with their admin the week before the first launch.': 'A last run-through with your admin the week before the first launch.',
+  'Why they bought and what was promised, written down': 'Why you chose FactorLab and what we agreed, written down',
+  'Goal and 30-day test agreed in their words': 'Goal and 30-day test agreed in your words'
+};
+const toYou = t => OUR_YOU[String(t || '').trim()] || t;
+/* A step taken out of a Quick, Flintco or Custom plan keeps its answers in the builder, off their copy. */
+const stepOff = (p, k) => !!(isExact(p) && p.meta.flow && p.meta.template !== 'prospect' && !inFlow(p, k) && !(p.meta.sections || []).includes(k));
+/* Steps and branches the CSM made: on their copy only when the CSM ticks Show this on their copy (meta.ownShow). */
+const ownCan = (p, k) => { if (!isExact(p) || p.meta.template === 'prospect') return false; if (String(k).startsWith('custom:')) return true; const s = sectionByKey(k, p); return !!(s && s.own && !secInternal(s) && !stepOff(p, k)); };
+const ownOn = (p, k) => ownCan(p, k) && (p.meta.ownShow || []).includes(k);
+function ownShowHtml(p, k) { return ownCan(p, k) ? `<label class="own-show"><input type="checkbox" data-ownshow="${esc(k)}" ${ownOn(p, k) ? 'checked' : ''}><span><b>Show this on their copy</b> ${ownOn(p, k) ? 'It prints under Also in your plan. Notes stay FactorLab only.' : 'Off for now: only FactorLab sees it.'}</span></label>` : ''; }
+function ownLines(p) {   // [step, question, answer] for everything ticked
+  const out = [], add = (step, label, text) => { if (String(text || '').trim()) out.push({ step, label: label || '', text: String(text).trim() }); };
+  visibleSections(p).filter(s => s.own && ownOn(p, s.key)).forEach(s => { const v = p.data[s.key] || {}; s.fields.forEach(f => {
+    const x = v[f.key], lab = /^(answer|notes)$/i.test(f.label) ? '' : f.label;
+    if (f.type === 'table') (Array.isArray(x) ? x : []).forEach(r => add(s.title, lab, showRow(f, r)));
+    else if (f.type === 'checks') add(s.title, lab, (Array.isArray(x) ? x : []).filter(Boolean).join(', '));
+    else if (Array.isArray(x)) x.forEach(y => add(s.title, lab, y));
+    else add(s.title, lab, f.type === 'date' && x ? fmtDate(x) : x); }); });
+  (p.custom || []).filter(c => ownOn(p, 'custom:' + c.id)).forEach(c => (c.items || []).forEach(x => add(c.title || 'Your plan', '', x)));
+  return out;
+}
+
 /* ---- The plan's own answers, spot by spot. Each line: { text | row, from: the step it was typed on }. ---- */
 function whenRank(w) {
   const t = lowTrim(w); if (!t) return 9e6;
@@ -5873,10 +5928,12 @@ function whenRank(w) {
 /* A lower-case start only for an everyday word: "Farid has an answer" keeps its capital. */
 const exLow = x => /^(?:a|an|the|your|our|every|each|all|some|most|we|you|they|it|people|crews?|foremen|leaders?|how|when|what|who|where|more|less|fewer|better|one|two|three|a group|regions?|projects?|forms?|new|their|this|these|name|typing|no|not|getting|time|talks?|plans?)\b/i.test(String(x || '').trim()) ? hlLow(x) : String(x || '').trim().replace(/[.!?]+$/, '');
 function exAnswers(p) {
-  const m = p.meta, vis = visibleSections(p), has = k => vis.some(s => s.key === k), d = k => (has(k) && p.data[k]) || {}, out = {};
+  const m = p.meta, vis = visibleSections(p).filter(s => !stepOff(p, s.key)), has = k => vis.some(s => s.key === k), d = k => (has(k) && p.data[k]) || {}, out = {};
   const put = (k, from, x) => { if (x && (typeof x === 'object' ? Object.values(x).some(v => String(v || '').trim()) : String(x).trim())) (out[k] = out[k] || []).push(typeof x === 'object' ? { row: x, from } : { text: String(x).trim(), from }); };
   const list = (k, from, xs, pre) => (xs || []).filter(Boolean).forEach(x => put(k, from, { text: (pre || '') + String(x).trim() }));
-  const G = has('goal') ? 'goal' : 'fcObjective', g = d(G), words = String((has('goal') ? g.words : g.objective) || '').trim().replace(/^["“]+|["”]+$/g, '');
+  const G = has('goal') ? 'goal' : 'fcObjective', g2 = has('goal') && has('fcObjective') ? d('fcObjective') : null;
+  const g = g2 ? Object.assign({}, d('goal')) : d(G); if (g2) Object.entries(g2).forEach(([k, v]) => { if (k === 'objective') return; if (Array.isArray(v)) g[k] = (Array.isArray(g[k]) ? g[k] : []).concat(v); else if (v && !String(g[k] || '').trim()) g[k] = v; });   // both step sets: neither one's answers are dropped
+  const words = String((has('goal') ? g.words : g.objective) || '').trim().replace(/^["“]+|["”]+$/g, '');
   put('c1.head', G, g.pain);
   if (g.today) put('c1.sub', G, g.today);
   else {
@@ -5885,6 +5942,7 @@ function exAnswers(p) {
   }
   if (words) put(isPara(p, words) || G === 'fcObjective' ? 'c1.goalPlain' : 'c1.goal', G, words);
   if (words) put('c1.goalAbout', G, g.wordsAbout);
+  if (g2 && String(g2.objective || '').trim() && !same(g2.objective, words)) { const x = (out['c1.goalPlain'] || [])[0]; if (x) x.text = x.text.replace(/([^.!?])$/, '$1.') + ' ' + String(g2.objective).trim(); else put('c1.goalPlain', 'fcObjective', g2.objective); }
   list('c1.top', G, g.priorities);
   const sc = d('scope'), first = sc.first === 'Other' ? sc.firstOther : sc.first, sites = (sc.sites || []).filter(Boolean), good = d('good'), obs = focusObs(p), rec = d('recognition'), al = d('align');
   const leaves = k => { if (!has(k)) return []; const s = sectionByKey(k, p); try { return (s.leaves(p.data[k] || {}, p) || []).filter(Boolean).map(String); } catch (e) { return []; } };
@@ -5915,11 +5973,11 @@ function exAnswers(p) {
   (g.proof || []).filter(r => (r.what || '').trim()).forEach(r => put('c3.tiles', G, { big: r.when || '', what: r.what, about: r.about || '', kind: r.kind || '' }));
   const sc3 = [];
   [['targets', 'measures'], ['fcMeasures', 'rows'], ['fcValue', 'rows']].forEach(([s, f]) => { if (has(s)) (d(s)[f] || []).filter(r => r.measure).forEach(r => sc3.push([s, r])); });
-  sc3.filter(([, r]) => r.target).forEach(([s, r]) => { const t = String(r.target).trim(); put('c3.tiles', s, { big: t.length <= 24 ? t : '', what: r.measure + (t.length > 24 ? ': ' + t : '') + (r.baseline ? ', from ' + r.baseline + ' today' : '') + (r.by ? ', by ' + String(r.by).replace(/^by\s+/i, '') : '') + (r.stretch ? ' (stretch: ' + r.stretch + ')' : ''), about: '', kind: "A number we'll track" }); });
+  sc3.filter(([, r]) => r.target).forEach(([s, r]) => { const t = String(r.target).trim(); put('c3.tiles', s, { big: t.length <= 24 ? t : '', what: r.measure + (t.length > 24 ? ': ' + t : '') + (r.current && !same(r.current, r.baseline) ? (r.baseline ? ', from ' + r.baseline + ' at the start' : '') + ', ' + r.current + ' now' : r.baseline ? ', from ' + r.baseline + ' today' : '') + (r.by ? ', by ' + String(r.by).replace(/^by\s+/i, '') : '') + (r.stretch ? ' (stretch: ' + r.stretch + ')' : ''), about: '', kind: "A number we'll track" }); });
   if (String(g.test30 || '').trim()) put('c3.checks', G, { when: 'At day 30', what: g.test30, how: '' });
   sc3.filter(([, r]) => r.current).forEach(([s, r]) => put('c3.results', s, { measure: r.measure, before: r.baseline || '', now: r.current, means: '' }));
   sc3.filter(([, r]) => r.baseline && !r.target && !r.current).forEach(([s, r]) => put('c3.more', s, { label: r.measure + ' today', text: r.baseline }));
-  (d('results').rows || []).filter(r => r.measure && (r.before || r.now || r.means)).forEach(r => put('c3.results', 'results', { measure: r.measure, before: r.before || '', now: r.now || '', means: r.means || '' }));
+  (d('results').rows || []).filter(r => r.measure && (r.before || r.now || r.means)).forEach(r => put('c3.results', 'results', { measure: toYou(r.measure), before: r.before || '', now: r.now || '', means: r.means || '' }));
   ['targets', 'fcMeasures'].forEach(s => { if (has(s)) (d(s).seen || []).filter(r => (r.what || '').trim()).forEach(r => put('c3.seen', s, { what: r.what, about: r.about || '', who: [r.who, r.when].filter(Boolean).join(', ') })); });
   if (g.today && String(g.cost || '').trim()) put('c3.more', G, { label: 'What it costs you today', text: g.cost });
   if (good.benchmark) put('c3.more', 'good', { label: "What we'll compare against", text: good.benchmark });
@@ -5928,9 +5986,9 @@ function exAnswers(p) {
   if (has('fcValue') && d('fcValue').line) put('c3.more', 'fcValue', { label: "Where we're aiming", text: d('fcValue').line });
   // Page 4
   list('c4.asks', G, g.asks); list('c4.asks', 'results', d('results').roadmap, 'On the roadmap: ');
-  const step = (from, what, who, when, status) => { if (String(what || '').trim() && !(out['c4.steps'] || []).some(x => lowTrim(x.row.what) === lowTrim(what))) put('c4.steps', from, { what: String(what).trim(), who: who || '', when: when || '', status: status || '' }); };
+  const step = (from, what, who, when, status) => { if (String(what || '').trim() && !(out['c4.steps'] || []).some(x => lowTrim(x.row.what) === lowTrim(what))) put('c4.steps', from, { what: toYou(String(what).trim()), who: who || '', when: when || '', status: status || '' }); };
   if (has('milestones')) { const ph = (d('milestones').phases) || {}, ours = /^(raving fans ask made|renewal case built in their numbers)$/i;
-    PHASES.forEach(x => (ph[x.key] || []).filter(it => it.text && !msIsStarting(x.key, it) && !ours.test(it.text.trim())).forEach(it => step('milestones', it.text, it.who, it.when != null ? it.when : (phaseDate(p, x) || (it.done ? '' : x.when)), it.done ? 'Done' : ''))); }
+    PHASES.forEach(x => (ph[x.key] || []).filter(it => it.text && !msIsStarting(x.key, it) && !ours.test(it.text.trim())).forEach(it => step('milestones', it.text, it.who, it.when || '', it.done ? 'Done' : ''))); }
   if (has('fcPunch')) ownRows(p, 'fcPunch', 'rows').forEach(r => step('fcPunch', r.item, r.owner, r.by, r.status));
   if (has('rolloutSteps')) ownRows(p, 'rolloutSteps', 'rows').filter(r => r.status !== 'Not needed').forEach(r => step('rolloutSteps', r.item, r.owner, r.by, r.status));
   if (has('comms')) ownRows(p, 'comms', 'rows').filter(r => r.what && (r.from || r.how || r.when)).forEach(r => step('comms', r.what + (r.how ? ' (' + r.how + ')' : ''), r.from, r.when, ''));
@@ -5944,10 +6002,11 @@ function exAnswers(p) {
   if (has('milestones')) ['weekly', 'monthly', 'quarterly'].forEach(k => { const v = d('milestones')[k]; if (v && !rhythmIsStarting(p, k)) put('c4.rhythm', 'milestones', { when: npCap(k), what: v }); });
   if (has('fcRhythm')) (d('fcRhythm').rhythm || []).filter(Boolean).forEach(x => put('c4.rhythm', 'fcRhythm', { when: '', what: x }));
   // Rollout details
-  if (has('rolloutTraining')) ownRows(p, 'rolloutTraining', 'rows').filter(r => r._new || r.ask || r.value || r.trainer || r.date || r.sessions).forEach(r => put('c5.groups', 'rolloutTraining', { group: r.audience, ask: r.ask, why: r.value, who: r.trainer, when: [r.date, r.sessions && r.sessions + (/^\d+$/.test(r.sessions) ? ' session' + (r.sessions === '1' ? '' : 's') : '')].filter(Boolean).join(', ') }));
-  if (has('rolloutSetup')) { ownRows(p, 'rolloutSetup', 'rows').filter(r => r.need !== 'Not needed').forEach(r => put('c5.setup', 'rolloutSetup', { item: r.item.replace(/\btheir\b/g, 'your').replace(/\bTheir\b/g, 'Your') + (r.done ? ': ' + exLow(r.done) : ''), need: r.need, them: r.customer, us: r.factorlab, status: r.status })); if (d('rolloutSetup').admin) put('c5.setup', 'rolloutSetup', { item: 'Day-to-day changes', need: '', them: d('rolloutSetup').admin, us: '', status: '' }); }
+  if (has('rolloutTraining')) ownRows(p, 'rolloutTraining', 'rows').filter(r => r._new || r.ask || r.value || r.trainer || r.date || r.sessions).forEach(r => put('c5.groups', 'rolloutTraining', { group: r.audience, ask: toYou(r.ask), why: toYou(r.value), who: r.trainer, when: [r.date, r.sessions && r.sessions + (/^\d+$/.test(r.sessions) ? ' session' + (r.sessions === '1' ? '' : 's') : '')].filter(Boolean).join(', ') }));
+  if (has('rolloutSetup')) { ownRows(p, 'rolloutSetup', 'rows').filter(r => r.need !== 'Not needed').forEach(r => put('c5.setup', 'rolloutSetup', { item: toYou(r.item) + (r.done ? ': ' + exLow(toYou(r.done)) : ''), need: r.need, them: r.customer, us: r.factorlab, status: r.status })); if (d('rolloutSetup').admin) put('c5.setup', 'rolloutSetup', { item: 'Day-to-day changes', need: '', them: d('rolloutSetup').admin, us: '', status: '' }); }
   if (has('rolloutProjects')) { const rp = d('rolloutProjects'); (rp.rows || []).filter(r => r.project).forEach(r => put('c5.projects', 'rolloutProjects', { project: r.project, region: r.region || '', lead: [r.ops, r.safety].filter(Boolean).join(', '), crews: r.crews || '', launch: r.launch || '', status: r.status || '' }));
     if ((rp.gate || []).length) step('rolloutProjects', 'Before a project launches: ' + rp.gate.join('; '), rp.approver ? rp.approver + ' approves' : '', '', ''); else if (rp.approver) step('rolloutProjects', 'Approve each launch', rp.approver, '', ''); }
+  ownLines(p).forEach(r => put('c6.own', 'own', r));
   return out;
 }
 /* What the plan's own answers would print in a spot, as plain text. Once pages are written from a call, these are kept
@@ -5962,7 +6021,7 @@ const pgFilled = p => !!((p.meta.pages || {}).filled);
 function pgStamp(p) { const s = pgStore(p); s.base = {}; s.filled = 1; s.hold = {}; pgWith(p, () => pgDefs(p).forEach(d => { s.base[d.k] = pgTexts(p, d.k); })); }
 /* Did the CSM change the answers behind this spot since the pages were written (and not put the call's wording back)? */
 function pgMoved(p, k) {
-  const s = p.meta.pages; if (!s || !s.base || !Array.isArray(s.base[k])) return false;
+  const s = p.meta.pages; if (!s || !s.base || !Array.isArray(s.base[k]) || ((pgDef(p, k) || {}).live && !(s.solo || {})[k])) return false;
   const now = pgTexts(p, k); return JSON.stringify(now) !== JSON.stringify(s.base[k]) && (s.hold || {})[k] !== pgSig(now);
 }
 /* The call's line that says what an answer used to say: the one that shares the most words and numbers with it. */
@@ -5991,14 +6050,14 @@ function pgUse(p, k, answers, customer) {
   const mine = all.filter(l => l.by !== 'call'), call = all.filter(l => l.by === 'call'), store = p.meta.pages || {}, solo = (store.solo || {})[k];   // solo: lines edited or taken off under Check every line, so the answers stay out of this spot
   let ans = solo ? [] : (answers || []).map(x => def.cols ? { row: x.row || { [def.cols[0][0]]: x.text }, by: 'answer', from: x.from, flat: pgFlat(k, x) } : { text: x.text, by: 'answer', from: x.from, flat: pgFlat(k, x) }).filter(l => pgFull(def, l)).map(l => Object.assign(l, { id: pgKey(pgMain(def, l)) }));
   let lines = call;
-  if (pgFilled(p)) {
+  if (pgFilled(p) && !def.live) {
     const base = store.base[k] || []; if (!solo && pgMoved(p, k)) {
       const now = pgTexts(p, k), gone = base.filter(x => !now.includes(x)); ans = ans.filter(l => now.includes(l.flat) && !base.includes(l.flat));
       if (def.cols) gone.forEach(g => { const t = pgTwinOf(def, lines, g); if (t) lines = lines.filter(l => l !== t); });
     } else ans = [];
   }
   if (!def.cols) { const own = mine.filter(show)[0]; if (own) return [own]; if (pgFilled(p) && ans.length) return ans.slice(0, 1); const c = lines.filter(show)[0]; return c ? [c] : ans.slice(0, 1); }
-  const rows = pgFilled(p) ? lines.filter(show).concat(ans) : call.some(show) ? call.filter(show) : ans, seen = new Set(rows.map(l => lowTrim(pgMain(def, l))));
+  const rows = pgFilled(p) && !def.live ? lines.filter(show).concat(ans) : call.some(show) ? call.filter(show) : ans, seen = new Set(rows.map(l => lowTrim(pgMain(def, l))));
   return rows.concat(mine.filter(show).filter(l => !seen.has(lowTrim(pgMain(def, l)))));
 }
 /* Their pages, built only from pgUse(). Every page body is a row of blocks, so a full page can carry on to the next. */
@@ -6072,6 +6131,7 @@ function exactPages0(p, customer) {
     table('Who does what', 'c5.groups', U('c5.groups'), [['group', 'Group', 20], ['ask', 'What we ask of them', 32], ['why', "Why it's good for them", 26], ['who', 'Who helps', 12], ['when', 'When', 10]]),
     table('Setup and access', 'c5.setup', U('c5.setup'), [['item', 'Item', 30], ['need', 'Needed?', 12], ['them', acct, 24], ['us', 'FactorLab', 20], ['status', 'Status', 14]])].filter(Boolean);
   if (r5.length) pages.push({ title: 'Rollout details', body: r5.join(''), ex: true });
+  const own = U('c6.own'); if (own.length) pages.push({ title: 'Also in your plan', body: [...new Set(own.map(l => l.row.step))].map(s => { const ls = own.filter(l => l.row.step === s); return ls.length > 10 ? table(s, 'c6.own', ls, [['label', 'About', 32], ['text', 'Details', 68]], -1) : block(s, `<ul class="np-ul ex-ul">${ls.map(l => `<li>${l.row.label ? `<b>${T('c6.own', l, 'label')}${/[?:.!]$/.test(l.row.label) ? '' : ':'}</b> ` : ''}${T('c6.own', l, 'text')}${wait(l)}</li>`).join('')}</ul>`); }).join(''), ex: true });
   return pages;
 }
 
@@ -6154,8 +6214,8 @@ function pxAnswers(p) {
   const d = k => p.data[k] || {}, t = d('pxToday'), top = d('pxTop'), out = {}, put = (k, from, x) => (out[k] = out[k] || []).push(Object.assign({ from }, x));
   if (String(top.pain || '').trim()) put('p1.head', 'pxTop', { text: top.pain });
   if (String(top.cost || '').trim()) put('p2.head', 'pxTop', { text: top.cost });
-  const w = d('pxWho'), who = String(w.contact || '').trim(), role = String(w.role || '').trim(), first = who.split(/[\s,]/)[0], held = role && first && lowTrim(role).includes(lowTrim(first));
-  if (who || role) put('p1.sub', 'pxWho', { text: 'Based on our conversation with ' + (held ? role : [who, role].filter(Boolean).join(', ')).replace(/[.]+$/, '') + '.' });
+  const w = d('pxWho'), who = String(w.contact || '').trim(), role = String(w.role || '').trim(), ps = who.split(/\s*(?:,|;|&|\band\b)\s*/).filter(Boolean).map(x => fillNorm(x).split(' ')[0]), inRole = ps.filter(x => (' ' + fillNorm(role) + ' ').includes(' ' + x + ' ')), held = role && ps.length && inRole.length === ps.length, some = !held && inRole.length > 0;
+  if (who || role) put('p1.sub', 'pxWho', { text: 'Based on our conversation with ' + (held ? role : some ? who + ' (' + role.replace(/[.]+$/, '') + ')' : [who, role].filter(Boolean).join(', ')).replace(/[.]+$/, '') + '.' });
   PX_AREAS.forEach(a => { const v = d(a.key), L = PX_LEADS[a.key] || {}, shift = PX_SHIFT[a.key] || 'plan';
     ['q1', 'q2', 'q3'].forEach((q, i) => { const x = pxTidy(v[q]); if (!x) return; const lab = (L.num || {})[q];
       if (lab && /^\W*(about |around |over |under |nearly |~)?\d/i.test(x) && x.length <= 16 && (out['p2.numbers'] || []).length < 3) { put('p2.numbers', a.key, { row: { num: x, what: /[a-z]{3}/i.test(x.replace(/^(about|around|over|under|nearly)\b/i, '')) ? lab.replace(/^minutes /, '') : lab } }); return; }
@@ -6467,6 +6527,7 @@ function handleInput(e) {
   if (t.dataset.price) { const q = p.meta.quote = Object.assign({}, p.meta.quote || {}); q.in = Object.assign(priceIns(p), { [t.dataset.price]: t.value }); saveSoon(); const o = document.querySelector('#work .price-out'); if (o && JSON.stringify(q.in) !== JSON.stringify(q.ran || {})) { o.classList.add('stale'); const b = o.querySelector('[data-action=price-put]'); if (b) b.remove(); } if (e.type === 'input') priceSoon(p); return; }
   if (t.dataset.fill) { fillState(p)[t.dataset.fill] = t.value; if (t.dataset.fill === 'reply') { const b = document.querySelector('#work [data-action=fill-check]'); if (b) b.disabled = !t.value.trim(); } if (t.dataset.fill === 'paste') { const b = document.querySelector('#work [data-action=fill-copy]'); if (b) b.disabled = !(t.value.trim() || fill.docs.length); } return; }
   if (t.dataset.fillItem != null) { if (e.type === 'change') { fill.items[+t.dataset.fillItem].on = t.checked; renderWork(); } return; }
+  if (t.dataset.ownshow) { if (e.type === 'change') { const k = t.dataset.ownshow; p.meta.ownShow = (p.meta.ownShow || []).filter(x => x !== k).concat(t.checked ? [k] : []); saveSoon(); renderWork(); sideSoon(); } return; }
   if (t.dataset.agree) {
     const a = Object.assign({}, p.meta.agreed || {}), k = t.dataset.agree;
     if (t.checked) a[k] = a[k] || localIso(new Date()); else delete a[k];
@@ -6737,6 +6798,7 @@ function handleClick(e) {
   if (act === 'keep-rhythm') { const d = p.data.milestones; d.kept = (d.kept || []).concat([a.dataset.k]); saveSoon(); renderWork(); sideSoon(); return; }
   if (act === 'remove-ms') { p.data.milestones.phases[a.dataset.ms].splice(+a.dataset.idx, 1); saveSoon(); renderWork(); sideSoon(); return; }
   if (act === 'add-section') { addSections(p, [a.dataset.key]); saveSoon(); go(a.dataset.key); renderSide(); return; }
+  if (act === 'step-back') { p.meta.flow.steps.push({ key: a.dataset.key }); saveSoon(); renderAll(); return; }
   if (act === 'remove-section') {
     if (p.meta.flow) p.meta.flow.steps = p.meta.flow.steps.filter(x => x.key !== a.dataset.key);
     p.meta.sections = (p.meta.sections || []).filter(k => k !== a.dataset.key); saveSoon(); go('addmore'); renderSide(); return;
@@ -8601,7 +8663,7 @@ function hubspotSummary(p) {
   if (results.length) L.push('', 'Results so far:', ...results.slice(0, 6).map(x => '- ' + x));
   if (has('milestones')) {
     const ph = d('milestones').phases || {}, next = [];
-    PHASES.forEach(x => (ph[x.key] || []).forEach(it => { if (it.text && !it.done && next.length < 4) next.push('- ' + it.text + (it.who ? ' (' + it.who + ')' : '') + (phaseDate(p, x) ? ', ' + phaseDate(p, x).toLowerCase() : '')); }));
+    PHASES.forEach(x => (ph[x.key] || []).forEach(it => { if (it.text && !it.done && next.length < 4) next.push('- ' + it.text + (it.who ? ' (' + it.who + ')' : '') + (isExact(p) ? (it.when ? ', ' + it.when : '') : phaseDate(p, x) ? ', ' + phaseDate(p, x).toLowerCase() : '')); }));
     if (next.length) L.push('', 'Next milestones:', ...next);
   }
   const gv = has('fcGovern') ? d('fcGovern') : {};
@@ -8725,13 +8787,13 @@ function fillCurrent(q, p) {
   if (q.ph) return '';   // milestones already list what's planned
   const f = q.f, v = (p.data[q.s.key] || {})[f.key];
   let t = '';
-  if (f.type === 'table') t = touchedRows(p, q.s.key, f.key).map(r => showRow(f, r)).join('; ');
+  if (f.type === 'table') t = ownRows(p, q.s.key, f.key).map(r => showRow(f, r)).join('; ');
   else if (Array.isArray(v)) t = v.filter(Boolean).join(', ');
   else t = String(v || '').trim();
   const def = ((fillBlank || (fillBlank = blankData()))[q.s.key] || {})[f.key];
   if (typeof v === 'string' && (v === def || rhythmOld(f.key, v))) return '';   // starting text nobody changed
   t = t.replace(/\s+/g, ' ');
-  return t.length > 180 ? t.slice(0, 177).replace(/\s+\S*$/, '') + '...' : t;
+  return t;
 }
 /* The questions nobody has answered yet, as a list to bring to the next call. FactorLab-only steps stay off it. */
 function stillMissing(p) {
@@ -8747,7 +8809,7 @@ function stillMissing(p) {
 function pagesAsk(p) {
   const px = p.meta.template === 'prospect', L = [], need = p.meta.mode;
   let pg = 0;
-  pgDefs(p).forEach(def => {
+  pgDefs(p).filter(def => !def.live).forEach(def => {
     if (def.pg !== pg) { pg = def.pg; L.push('', 'Page ' + pg + ': ' + pgName(p, pg)); }
     L.push('  ' + def.k + ': ' + def.label + '. ' + def.ask + (def.cols ? ' Up to ' + def.max + ' lines, each {' + def.cols.map(c => '"' + c[0] + '": ' + c[1] + ' (up to ' + c[2] + ')').join(', ') + '}.' : ' Up to ' + def.n + ' characters.'));
   });
@@ -8868,8 +8930,8 @@ function fillPrompt(p, withTranscript) {
   });
   if (now.length) L.push('', 'WHAT THE PAGES ALREADY SAY (send a line again only to change it, with its first part the same; to take one off, repeat it with "remove": true)', ...now);
   if (have.length) {
-    L.push('', 'WHAT THE PLAN ALREADY SAYS (leave these out of your answers unless a call adds to them or changes them; then send the full new answer and say what changed in "other")');
-    have.forEach(([q, t]) => L.push('  ' + q.key + ': ' + t));
+    L.push('', 'WHAT THE PLAN ALREADY SAYS (leave these out of your answers unless a call adds to them or changes them; then send the full new answer and say what changed in "other". If a call confirms one marked NOT CONFIRMED, send it again with its quote)');
+    const wait = new Set(unsureLive(p).map(u => u.k)); have.forEach(([q, t]) => L.push('  ' + q.key + ': ' + t + (wait.has(q.key) || isRead(p, q.s.key, q.f.key) ? ' (NOT CONFIRMED)' : '')));
   }
   if (withTranscript) {
     const docs = ((fill && fill.docs) || []).filter(d => d.kind === 'doc' && (d.text || '').trim()).map(d => '=== Their document: ' + d.name + ' ===\n' + d.text.trim());
@@ -9100,7 +9162,7 @@ function lineFlags(B, def, l) {
 /* Words that shouldn't be on a page the customer reads: about them instead of to them, or words we don't use. */
 const VOICE_WORDS = [[/\bthe customer(?:'s|s)?\b/i, 'talks about them as "the customer"'], [/\btheir (?:it|company|admin|safety (?:team|leaders|managers|directors)|operations)\b/i, 'says "their" where the reader is "you"'], [/\bthey (?:want|need|said|asked|told|would like|have asked)\b/i, 'says "they" where the reader is "you"'],
   [/\b(?:pilot(?:s|ed|ing)?|trials?|demos?|demo'd|beta)\b/i, null]];
-const lineVoice = (def, l) => def.exact || def.k === 'c5.groups' ? '' : voiceHit(pgFull(def, l));   // their exact words stay as said, and a table about groups can say "their crew"
+const lineVoice = (def, l) => def.exact || def.k === 'c5.groups' ? '' : voiceHit(pgFull(def, l)) || (def.k !== 'c4.asks' && INJURY_PROMISE.test(pgFull(def, l)) ? 'reads like a promise of fewer injuries: say what you will track together instead' : '');   // their exact words stay as said, and a table about groups can say "their crew"
 function voiceHit(t) { for (const [re, why] of VOICE_WORDS) { const m = String(t || '').match(re); if (m) return why || '"' + m[0] + '" is a word we don\'t use'; } return ''; }
 
 /* ---- The "pages" part of the reply, read forgivingly: a list of { spot, text | row, quote, who, sure }, or an object by spot. ---- */
@@ -9110,7 +9172,7 @@ function pagesList(v) {
   return [].concat(...Object.entries(v).map(([spot, x]) => (Array.isArray(x) ? x : [x]).map(y => y && typeof y === 'object' ? Object.assign({ spot }, y) : { spot, text: y })));
 }
 function pageLine(p, x) {   // one entry as a line, or null
-  const def = pgDef(p, String(x.spot || x.id || '').trim()); if (!def) return null;
+  const def = pgDef(p, String(x.spot || x.id || '').trim()); if (!def || def.live) return null;
   const l = { id: uid(), spot: def.k, quote: asText(x.quote), who: asText(x.who), sure: x.sure !== false && x.sure !== 'false', by: 'call' };
   if (!def.cols) { l.text = asText(x.text != null ? x.text : x.answer != null ? x.answer : x.line).replace(/\s*\n\s*/g, ' '); return l.text ? l : null; }
   const src = x.row && typeof x.row === 'object' ? x.row : x, row = {};
@@ -9226,7 +9288,11 @@ function quoteFound(q, tn) {
   }
   return best >= need;
 }
+/* A milestone without its dates, so "Visit the yard on March 3" and "... on March 10" read as one milestone that moved. */
+const MS_DATE = /\b(?:(?:by|on|before|until|in|the week of|early|mid|late|the end of)\s+)*(?:(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+\d{1,2}(?:st|nd|rd|th)?)?|20\d\d|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|the \d{1,2}(?:st|nd|rd|th))\b,?/gi;
+const msBare = t => fillNorm(String(t || '').replace(MS_DATE, ' ')), msDated = t => String(t || '').search(MS_DATE) >= 0;
 function fillItems(p, obj) {
+  const US = unsureLive(p);
   const { steps, qs } = fillQuestions(p), items = [], B = callBook(p, obj), ref = ((fill && fill.planId === p.id && fillCalls().map(c => c.date).filter(Boolean).pop()) || '');
   let ans = obj.answers || [];
   const oldIds = [];
@@ -9248,14 +9314,14 @@ function fillItems(p, obj) {
       const step = 'Account basics', label = (META_Q.find(x => x[0] === id) || [0, id === 'span' ? 'How long the plan runs' : "What it's built around"])[1];
       if (id === 'span') { const t = asText(v), k = spanRead(t); if (!k || k === spanOf(p)) return; items.push(Object.assign(base, { key: 'm|span', step, label, val: k, show: SPANS.find(x => x[0] === k)[1], now: spanLabel(p), on: !m.span })); }
       if (id === 'focus') { if (p.meta.template === 'prospect') return; const t = asText(v), k = { obs: 'obs', conv: '' }[focusRead(t)]; if (k == null || k === (m.focus || '')) return; items.push(Object.assign(base, { key: 'm|focus', step, label, val: k, show: k ? 'Observations' : 'Planning conversations', now: focusObs(p) ? 'Observations' : 'Planning conversations', on: !m.focus })); }
-      if (id === 'account') { const t = asText(v).replace(/\s*\n\s*/g, ' '); if (!t || same(t, m.account)) return; items.push(Object.assign(base, { key: 'm|account', step, label, val: t, show: t, now: m.account, on: !m.account })); }
-      if (id === 'contact' || id === 'csm') { const t = asText(v).replace(/\s*\n\s*/g, ' '); if (!t || same(t, m[id])) return; items.push(Object.assign(base, { key: 'm|' + id, step, label: id === 'csm' && p.meta.template === 'prospect' ? 'Who ran the call' : label, val: t, show: t, now: m[id], on: !m[id] })); }
+      if (id === 'account') { const t = asText(v).replace(/\s*\n\s*/g, ' '); if (!t || same(t, m.account)) return; items.push(Object.assign(base, { key: 'm|account', step, label, val: t, show: t, now: m.account, on: !m.account, clash: !!m.account })); }
+      if (id === 'contact' || id === 'csm') { const t = asText(v).replace(/\s*\n\s*/g, ' '); if (!t || same(t, m[id])) return; items.push(Object.assign(base, { key: 'm|' + id, step, label: id === 'csm' && p.meta.template === 'prospect' ? 'Who ran the call' : label, val: t, show: t, now: m[id], on: !m[id], clash: !!m[id] })); }
       if (id === 'mode') {
         const t = asText(v), k = Object.keys(MODES).find(x => same(x, t) || same(MODES[x].label, t)), val = k || t;
         if (!t || val === m.mode || (!k && m.mode === 'other' && same(t, m.modeOther))) return;
         items.push(Object.assign(base, { key: 'm|mode', step, label, val, show: k ? MODES[k].label : t, now: modeOf(m).label, on: false }));
       }
-      if (id === 'day1') { const t = parseLooseDate(asText(v), ref); if (!t || t === m.day1) return; items.push(Object.assign(base, { key: 'm|day1', step, label, val: t, show: fmtDate(t), now: fmtDate(m.day1), on: !m.day1 })); }
+      if (id === 'day1') { const t = parseLooseDate(asText(v), ref); if (!t || t === m.day1) return; items.push(Object.assign(base, { key: 'm|day1', step, label, val: t, show: fmtDate(t), now: fmtDate(m.day1), on: !m.day1, clash: !!m.day1 })); }
       if (id === 'context') { const t = asText(v); if (!t || (m.context || '').includes(t)) return; items.push(Object.assign(base, { key: 'm|context', step, label, val: t, show: t, now: m.context ? 'Adds to what you have' : '', add: true })); }
       return;
     }
@@ -9271,15 +9337,35 @@ function fillItems(p, obj) {
       if (!B.on || !hit || ours) { it.para = true; if (q.key === 'goal.words' && B.on) it.paraWhy = ours ? 'Someone from FactorLab said this' : 'Not their exact words, so it prints without quote marks'; if (ours) it.sure = false; }
       if (q.key === 'pxTop.moment' && B.on) { if (!hit || ours) it.qmiss = it.momentMiss = true; }
     }
+    /* A later call that says the same thing settles an answer that was waiting (or was only our read). */
+    const firm = it.sure && !it.read && !it.qmiss && (!B.on || !!base.quote);
+    if (firm) {
+      const uk = q.ph ? 'milestones.phases' : q.key, rowsV = f.type === 'table' ? (Array.isArray(v) ? v : [v]).map(r => cleanRow(f, r)).filter(Boolean) : [], vals = q.ph ? (Array.isArray(v) ? v : asList(v)).map(x => asText(x && typeof x === 'object' ? x.text || x.milestone || x.name : x)) : f.type === 'date' ? [parseLooseDate(asText(v), ref)] : f.type === 'table' ? [] : f.type === 'list' || f.type === 'checks' ? asList(v) : [asText(v)];
+      const hit = US.filter(u => u.k === uk && (u.col ? rowsV.some(r => same(r[u.key], u.row) && same(r[u.col], u.v)) : vals.some(x => same(x, u.v)))), read = isRead(p, s.key, f.key) && vals.some(x => same(x, d[f.key]));
+      if (hit.length || read) items.push({ key: 'ok|' + uk, sec: s.key, step, label, val: hit, read1: read ? readKey(s.key, f.key) : '', show: [...new Set(hit.map(u => u.v).concat(read ? [d[f.key]] : []))].join('\n'), quote: base.quote, sure: true, on: B.on, add: true, now: read && !hit.length ? 'The plan has this as our read. Now they said it, so it can go on their copy.' : 'The plan has this as not confirmed. This call confirms it.' });
+    }
+    const weak = firm && !!d[f.key] && (isRead(p, s.key, f.key) || US.some(u => u.k === q.key && !u.col && same(u.v, d[f.key])));   // what's there now is only a guess, so a firm answer takes its place
+    if (/^(targets|fcMeasures)\.seen$/.test(q.key)) {   // prints in quote marks, line by line
+      const says = (Array.isArray(v) ? v : [v]).map(r => cleanRow(f, r)).filter(r => r && r.what), look = says.map(r => { const h = B.on ? exactIn(B, r.what) : null, us = h && speakerSide(B, h.who) === 'us'; return { t: r.what, us, exact: !!h && !us, known: !B.on || !!h || backed(B, r.what) || (says.length === 1 && !!base.quote && backed(B, base.quote)) }; });
+      it.paras = look.filter(x => !x.exact).map(x => x.t); it.held = look.filter(x => x.us || !x.known).map(x => x.t);
+      if (B.on && it.paras.length) it.paraWhy = 'Not their exact words, so it prints without quote marks';
+    }
     if (q.ph) {
-      const now = ((d.phases || {})[q.ph.key]) || [], add = [];
+      const add = [], moved = [], all = [].concat(...PHASES.map(x => ((d.phases || {})[x.key] || []).filter(m => m && m.text).map(m => ({ m, ph: x.key }))));
       (Array.isArray(v) ? v : asList(v)).forEach(x => {
         const text = asText(x && typeof x === 'object' ? x.text || x.milestone || x.name : x).replace(/\s*\n\s*/g, ' '); if (!text) return;
         const whoRaw = x && typeof x === 'object' ? asText(x.who) : '', who = matchOpt(MS_WHO, whoRaw) || whoRaw;
-        const when = x && typeof x === 'object' ? asText(x.when || x.by || x.date) : '', ex = now.find(n => same(n.text, text));
-        if (ex && (!who || ex.who === who) && (!when || ex.when === when)) return;
+        const when = x && typeof x === 'object' ? asText(x.when || x.by || x.date) : '', ex = all.find(n => n.ph === q.ph.key && same(n.m.text, text)) || all.find(n => same(n.m.text, text)) || (msBare(text) ? all.find(n => !msIsStarting(n.ph, n.m) && msBare(n.m.text) === msBare(text)) : null);
+        if (ex) {   // already in the plan: a new date or a new name is a change to it, not a second milestone
+          const m = ex.m, sameT = same(m.text, text), dw = !!who && !same(m.who, who), dn = !!when && !same(m.when, when);
+          if (!dw && !dn && (sameT || !msDated(text))) return;
+          if (!msIsStarting(ex.ph, m) && (!sameT || (dw && m.who) || (dn && m.when))) { moved.push({ text: sameT || msDated(text) || !msDated(m.text) ? text : m.text, who, when, was: m.text, ph0: ex.ph, old: m.text + (m.who || m.when ? ' (' + [m.who, m.when].filter(Boolean).join(', ') + ')' : '') }); return; }
+          add.push({ text, who, when, ph0: ex.ph }); return;
+        }
         add.push({ text, who, when });
       });
+      const msShow = x => x.text + (x.who || x.when ? ' (' + [x.who, x.when].filter(Boolean).join(', ') + ')' : '');
+      if (moved.length) items.push(Object.assign({}, it, { key: 'ms|' + q.ph.key, ph: q.ph.key, val: moved, show: moved.map(msShow).join('\n'), now: moved.map(x => x.old).join('; '), on: false, clash: true }));
       if (!add.length) return;
       items.push(Object.assign(it, { key: 'ms|' + q.ph.key, ph: q.ph.key, val: add, show: add.map(x => '+ ' + x.text + (x.who || x.when ? ' (' + [x.who, x.when].filter(Boolean).join(', ') + ')' : '')).join('\n'), add: true }));
       return;
@@ -9291,7 +9377,7 @@ function fillItems(p, obj) {
         if (f.type === 'date' && !t && asText(v)) { items.push({ key: 'n|' + s.key, sec: s.key, step, label: label + ': no exact date yet', val: label + ' (they said "' + asText(v) + '")', show: asText(v), quote: base.quote, sure: true, on: true, add: true, now: 'Goes in this step\'s notes as something to ask.' }); return; }
         if (f.type === 'text') t = t.replace(/\s*\n\s*/g, ' ');
         if (!t || same(t, cur0)) return;
-        items.push(Object.assign(it, { val: t, show: f.type === 'date' ? fmtDate(t) : t, now: f.type === 'date' ? fmtDate(cur0) : cur0, start: !!cur0 && fillStart(s.key, f.key, cur0, p), on: (!cur0 || fillStart(s.key, f.key, cur0, p)) && !it.momentMiss }));
+        items.push(Object.assign(it, { val: t, show: f.type === 'date' ? fmtDate(t) : t, now: f.type === 'date' ? fmtDate(cur0) : cur0, start: !!cur0 && fillStart(s.key, f.key, cur0, p), on: (!cur0 || weak || fillStart(s.key, f.key, cur0, p)) && !it.momentMiss, clash: !!cur0 && !weak && !fillStart(s.key, f.key, cur0, p) }));
         return;
       }
       case 'select': {
@@ -9299,12 +9385,17 @@ function fillItems(p, obj) {
         const o = matchOpt(f.options, t), own = hasOwnOther(f.options);
         const val = o || (own ? 'Other' : t), extra = !o && own ? t : '';
         if (val === cur0 && (!extra || same(extra, d[f.key + 'Other']))) return;
-        items.push(Object.assign(it, { val, extra, show: o || t, now: cur0 === 'Other' ? d[f.key + 'Other'] || cur0 : cur0, on: !cur0 }));
+        items.push(Object.assign(it, { val, extra, show: o || t, now: cur0 === 'Other' ? d[f.key + 'Other'] || cur0 : cur0, on: !cur0 || weak, clash: !!cur0 && !weak }));
         return;
       }
       case 'list': case 'checks': {
         const have = Array.isArray(cur0) ? cur0 : [];
-        const add = asList(v).map(x => f.type === 'checks' ? matchOpt(f.options, x) || x : x).filter((x, i, arr) => !have.some(h => same(h, x)) && arr.findIndex(y => same(y, x)) === i);
+        const given = asList(v).map(x => f.type === 'checks' ? matchOpt(f.options, x) || x : x);
+        if (/^(pxTop\.areas|goal\.priorities|fcObjective\.priorities)$/.test(q.key)) {   // these print in their order, so a new order is a change
+          const inBoth = given.map(x => have.find(h => same(h, x))).filter((x, i, arr) => x && arr.indexOf(x) === i), was = have.filter(h => inBoth.includes(h));
+          if (inBoth.length > 1 && inBoth.join('|') !== was.join('|')) { let i = 0; const next = have.map(h => inBoth.includes(h) ? inBoth[i++] : h), num = xs => xs.map((x, j) => (j + 1) + '. ' + x); items.push(Object.assign({}, it, { label: label + ': a new order', val: next, reorder: true, show: num(next).join('\n'), now: num(have).join(' '), on: false, clash: true })); }
+        }
+        const add = given.filter((x, i, arr) => !have.some(h => same(h, x)) && arr.findIndex(y => same(y, x)) === i);
         if (!add.length) return;
         items.push(Object.assign(it, { val: add, show: add.map(x => '+ ' + x).join('\n'), add: true }));
         return;
@@ -9321,6 +9412,10 @@ function fillItems(p, obj) {
           if (Object.keys(fillIn).length) changes.push({ match: ex[k0], cells: fillIn, row: Object.assign({}, fillIn, { [k0]: ex[k0] }), was });
           if (Object.keys(other).length) clash.push({ match: ex[k0], cells: Object.fromEntries(Object.entries(other).map(([k, x]) => [k, x[1]])), row: Object.assign({ [k0]: ex[k0] }, Object.fromEntries(Object.entries(other).map(([k, x]) => [k, x[1]]))), old: Object.assign({ [k0]: ex[k0] }, Object.fromEntries(Object.entries(other).map(([k, x]) => [k, x[0]]))) });
         });
+        if (it.held && it.held.length) {   // a line nobody said, or said by someone at FactorLab: on its own, off their copy until confirmed
+          const no = changes.filter(c => it.held.some(t => same(t, c.cells.what || c.match)));
+          if (no.length) { no.forEach(c => changes.splice(changes.indexOf(c), 1)); items.push(Object.assign({}, it, { val: no, show: no.map(c => (c.match ? '' : '+ ') + showRow(f, c.row)).join('\n'), add: true, sure: false, why: "We couldn't find anyone on their side saying this on the call." })); }
+        }
         if (changes.length) { const was = [].concat(...changes.map(c => c.was || [])); items.push(Object.assign({}, it, { val: changes, show: changes.map(c => (c.match ? '' : '+ ') + showRow(f, c.row)).join('\n'), add: true, now: was.length ? 'Takes the place of our starting text: ' + was.map(x => trunc(x, 60)).join('; ') : '' })); }
         if (clash.length) items.push(Object.assign({}, it, { val: clash, show: clash.map(c => showRow(f, c.row)).join('\n'), now: clash.map(c => showRow(f, c.old)).join('; '), on: false, clash: true }));
         return;
@@ -9404,7 +9499,7 @@ function fillApply(p, items) {
   if ((items.terms || []).length) p.meta.terms = (p.meta.terms || []).filter(t => !items.terms.some(x => same(x.right, t.right))).concat(items.terms.map(t => ({ heard: t.heard, right: t.right }))).slice(-40);
   const notes = p.notes || (p.notes = {}), addNote = (k, line) => { if (k) notes[k] = (notes[k] ? notes[k].replace(/\s+$/, '') + '\n' : '') + line; };
   /* Left out of the plan by a check, not by a choice: a note says so, so nobody forgets to ask. */
-  items.filter(it => !it.on && it.auto === false && (it.qmiss || it.clash) && it.sec).forEach(it => addNote(it.sec, (it.clash ? 'The call said something different, not used: ' : 'Not added, its quote wasn\'t in the transcript: ') + it.label + ' (' + trunc(it.show, 160) + ')'));
+  items.filter(it => !it.on && it.auto === false && (it.qmiss || it.clash) && (it.sec || it.key.startsWith('m|'))).forEach(it => addNote(it.sec || 'basics', (it.clash ? 'The call said something different, not used: ' : 'Not added, its quote wasn\'t in the transcript: ') + it.label + ' (' + trunc(it.show, 160) + ')'));
   items.filter(it => it.on && it.key !== 'pg' && it.key !== 'pgx').forEach(it => {
     n++;
     if (it.sec && it.addOn) addSections(p, [it.sec]);
@@ -9424,12 +9519,14 @@ function fillApply(p, items) {
       return;
     }
     if (t === 'n') { addNote(a, 'To ask: ' + it.val); return; }
+    if (t === 'ok') { p.meta.unsure = (p.meta.unsure || []).filter(u => !it.val.some(x => x.k === u.k && x.v === u.v && x.row === u.row && x.col === u.col)); if (it.read1 && p.meta.reads) { p.meta.reads = Object.assign({}, p.meta.reads); delete p.meta.reads[it.read1]; } return; }   // said again on a later call: confirmed
     if (t === 'ms') {
       const d = p.data.milestones || (p.data.milestones = {}), ph = (d.phases = d.phases || {})[a] || (d.phases[a] = []);
-      it.val.forEach(x => { const ex = ph.find(m => same(m.text, x.text)); if (ex) { if (x.who) ex.who = x.who; if (x.when) ex.when = x.when; ex.kept = true; } else ph.push(Object.assign({ text: x.text, done: false, when: x.when || '' }, x.who ? { who: x.who } : {})); });   // a date only when somebody gave one: an empty "when" prints no date
+      it.val.forEach(x => { const was = x.was || x.text, from = x.ph0 && x.ph0 !== a ? d.phases[x.ph0] || [] : ph, ex = from.find(m => same(m.text, was)); if (ex) { ex.text = x.text; if (from !== ph && x.was) { from.splice(from.indexOf(ex), 1); ph.push(ex); } if (x.who) ex.who = x.who; if (x.when) ex.when = x.when; ex.kept = true; } else ph.push(Object.assign({ text: x.text, done: false, when: x.when || '' }, x.who ? { who: x.who } : {})); });   // a date only when somebody gave one: an empty "when" prints no date
     } else {
       const s = sectionByKey(a, p), f = s.fields.find(x => x.key === b), d = p.data[a] || (p.data[a] = {});
-      if (f.type === 'list' || f.type === 'checks') d[b] = (Array.isArray(d[b]) ? d[b] : []).concat(it.val);
+      if (it.reorder) d[b] = it.val.concat((Array.isArray(d[b]) ? d[b] : []).filter(x => !it.val.some(y => same(x, y))));
+      else if (f.type === 'list' || f.type === 'checks') d[b] = (Array.isArray(d[b]) ? d[b] : []).concat(it.val);
       else if (f.type === 'table') {
         const rows = Array.isArray(d[b]) ? d[b] : (d[b] = []), k0 = f.columns[0].key;
         it.val.forEach(c => {
@@ -9444,7 +9541,8 @@ function fillApply(p, items) {
     }
     const conf = it.ok || /^confirmed/i.test(it.quote || '');
     if (t === 'd' && !it.para && p.meta.para && typeof it.val === 'string') p.meta.para = p.meta.para.filter(x => !same(x, it.val));
-    if (it.para && typeof it.val === 'string' && a !== 'pxTop') p.meta.para = (p.meta.para || []).filter(x => !same(x, it.val)).concat(it.val).slice(-20);
+    if (it.para && typeof it.val === 'string' && a !== 'pxTop') p.meta.para = (p.meta.para || []).filter(x => !same(x, it.val)).concat(it.val).slice(-60);
+    if (t === 'd' && it.paras && it.paras.length) p.meta.para = (p.meta.para || []).concat(it.paras.filter(x => !isPara(p, x))).slice(-60);
     if (!conf && !it.read && (!it.sure || it.qmiss)) noteUnsure(p, it, it.why || (it.qmiss ? "Its quote isn't in the transcript." : "Your AI wasn't sure about this one."));
     if (it.ok) return;
     if (it.qmiss) addNote(it.sec || 'basics', 'Check the transcript: ' + it.label + (it.momentMiss ? ' (not found word for word, so it may not be their exact words)' : ' (its quote wasn\'t found word for word)'));
@@ -9496,7 +9594,7 @@ function linesHtml(p) {
   ${moved.length ? `<div class="fill-warn">You changed an answer after these pages were written, so your answer prints in place of the call's wording: ${moved.map(k => `<b>${esc(pgDef(p, k).label)}</b> <button class="qs-more" data-action="pg-hold" data-k="${k}">Use the call's wording</button>`).join(', ')}.</div>` : ''}
   ${stale.length ? `<div class="fill-warn">You changed an answer after you edited these lines here, and the lines here still print: ${stale.map(k => `<b>${esc(pgDef(p, k).label)}</b> <button class="qs-more" data-action="pg-follow" data-k="${k}">Use my answers instead</button>`).join(', ')}.</div>` : ''}
   ${pagesN.map(n => { const xs = all.filter(x => x.def.pg === n && (!pgOnly || need(x))), defs = pgDefs(p).filter(d => d.pg === n), adding = pgEdit && pgEdit.add === n;
-    if (pgOnly && !xs.length) return '';
+    if ((pgOnly || defs.every(d => d.live)) && !xs.length) return '';
     return `<div class="ln-page"><h3>${esc(pgName(p, n))}</h3>${xs.map(card).join('') || '<p class="empty-note">Nothing from the call for this page yet. A page with nothing on it is left out.</p>'}
       ${adding ? (pgEdit.spot ? pgEditHtml(p, pgDef(p, pgEdit.spot), null) : `<div class="ln-pick">${defs.filter(d => d.cols || !all.some(x => x.def.k === d.k)).map(d => `<button class="btn small" data-action="pg-pick" data-spot="${d.k}">${esc(d.label)}</button>`).join('')}<button class="btn small ghost" data-action="pg-cancel">Cancel</button></div>`) : `<div class="ln-acts"><button class="btn small ghost" data-action="pg-add" data-n="${n}">+ Add a line</button>${defs.filter(d => PG_STD[d.k] && !all.some(x => x.def.k === d.k)).map(d => `<button class="btn small ghost" data-action="pg-std" data-spot="${d.k}" title="Adds FactorLab's standard words here. Add them only if they're true for this customer.">+ Use our standard ${d.k === 'c2.steps' ? 'four steps' : 'checkpoints'}</button>`).join('')}</div>`}</div>`; }).join('')}
   <div class="sec-foot"><button class="btn ghost" data-goto="finish">Back to Finish</button><button class="btn primary" data-action="present-theirs">Look at the final plan</button></div>`;
@@ -9550,6 +9648,7 @@ function lostEdits(p) {   // words someone changed on the pages whose line isn't
 function accuracyList(p) {
   const out = [], ex = isExact(p), waits = ex ? pgAll(p).filter(l => pgWaits(l) && pgDef(p, l.spot)).length : 0, us = unsurePrint(p).length, add = (id, text, sec, btn) => out.push({ id, text, sec, btn });
   pathDiffs(p).forEach(d => add('path', d.text, 'path', d));
+  if (p.meta.template === 'prospect' && pxPast(p)) add('past', 'Page 4 shows a next meeting that has already happened (' + fmtDate(p.data.pxNext.date) + ')', 'pxNext');
   if (waits + us) add('wait', `${waits + us} line${waits + us === 1 ? ' is' : 's are'} off their copy, waiting for you to confirm ${waits + us === 1 ? 'it' : 'them'}`, 'lines');
   const fit = docFit(p); (fit.fits || []).forEach(f => { if (f.over) add('cut', `Page ${f.n} (${f.name}) is too full to fit, even in small type: shorten it`, ex ? 'lines' : 'present'); else if (f.split) add('split', `${f.name} runs onto another page. Nothing is lost; shorten it if you want it on one`, ex ? 'lines' : 'present'); });
   if (ex) { const long = pgLinesAll(p).filter(x => pgLong(x.def, x.l).length); if (long.length) { const [lab, n, max] = pgLong(long[0].def, long[0].l)[0]; add('long', `${lab} on ${pgName(p, long[0].def.pg)} is ${n} characters (${max} reads best)` + (long.length > 1 ? `, and ${long.length - 1} more line${long.length > 2 ? 's' : ''}` : ''), 'lines'); } }
