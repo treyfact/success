@@ -771,6 +771,7 @@ html, body { overscroll-behavior-x: none; }   /* a sideways trackpad swipe moves
 .vis { display: inline-block; margin-left: 8px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 1.7; letter-spacing: .02em; text-transform: none; vertical-align: 1px; white-space: nowrap; cursor: help; }
 .vis.on { background: var(--green-soft); color: var(--green); }
 .vis.head { background: #fbefd6; color: #8a5a00; }
+.vis.if { border: 1px solid var(--green); color: var(--green); }
 [data-theme="dark"] .vis.head { background: #3a2c12; color: #f0c069; }
 .head-strip { border: 1px solid #ecd9ae; background: #fdf8ec; border-radius: 10px; padding: 10px 14px; margin: 0 0 18px; display: grid; gap: 8px; }
 [data-theme="dark"] .head-strip { background: #241d10; border-color: #4a3a1c; }
@@ -3952,7 +3953,7 @@ function sectionHtml(p, s) {
   if (s.key === 'milestones') {
     const phases = d.phases || {};
     const now = PHASES.findIndex(ph => (phases[ph.key] || []).some(m => !m.done));
-    html += `<div class="field"><div class="field-label">Milestones<span class="vis on" title="Your answer here can appear on what they receive.">On their copy</span>${unsureTag('milestones', 'phases')}</div>${isExact(p) ? '<div class="help">Starting text stays off their copy until you edit it, tick it or keep it.</div>' : ''}${PHASES.map((ph, i) => phaseHtml(p, ph, phases[ph.key] || [], i, i === now)).join('')}</div>`;
+    html += `<div class="field"><div class="field-label">Milestones${visTag('milestones', 'phases')}${unsureTag('milestones', 'phases')}</div>${isExact(p) ? '<div class="help">Starting text stays off their copy until you edit it, tick it or keep it.</div>' : ''}${PHASES.map((ph, i) => phaseHtml(p, ph, phases[ph.key] || [], i, i === now)).join('')}</div>`;
     html += `<div class="field-label" style="margin-top:18px">The rhythm underneath</div>`;
     ['weekly', 'monthly', 'quarterly'].forEach(k => {
       const fh = fieldHtml(s, s.fields.find(f => f.key === k), d);
@@ -4355,10 +4356,15 @@ const VIS_ON = new Set('align.good align.why comms.rows comms.rule experiments.r
 const VIS_OFF = new Set('advocacy.asks advocacy.fans advocacy.who align.date align.examples align.who economics.arr economics.crews economics.hours economics.mustBeTrue economics.next economics.pricing economics.renewal economics.rungNow economics.signed economics.signer fcConverge.today fcGovern.committee fcIncidents.owner fcReady.rows fcRhythm.agreed fcRhythm.feedback fcRhythm.questions fcRhythm.workbooks fcValue.activities fcYearEnd.readers good.poorTape handoff.from handoff.gaps handoff.people handoff.promised handoff.why journey.items meta.context meta.sources owners.readers pxNext.angle pxNext.who pxToday.count pxToday.measure pxToday.readers pxWho.type risks.rows setup.access setup.contact setup.open setup.quirks'.split(' '));
 const VIS_SHAPES = new Set(['pxNext.segment']);
 const VIS_EX_OFF = new Set(['goal.painArea', 'fcObjective.painArea', 'milestones.workbooks', 'fcYearEnd.report', 'recognition.wins']);   // only printed (or picked our wording) on the old pages; new plans leave them out
+/* Answers their copy prints straight from the box, even after a call has written the pages (tested the same way, on filled
+   plans of every kind). Every other answer sits behind the call's lines and shows only when the CSM changes it. */
+const VIS_LIVE = new Set('meta.account pxNext.actLead pxNext.actLearn pxNext.actPlan pxNext.date pxNext.segment pxNext.them pxToday.callIt pxToday.doing pxToday.score pxToday.system pxToday.target pxToday.together pxToday.worth pxTop.areas pxTop.moment pxTop.momentWho pxTop.momentWhy pxWho.leaders pxWho.others'.split(' '));
 function visTag(sec, key, internal) {
   const k = (String(sec).startsWith('own-') ? 'own' : sec) + '.' + key;
-  const ex = isExact(cur());
+  const p = cur(), ex = isExact(p);
+  if (ex && p.meta.template === 'prospect' && ['meta.csm', 'meta.contact', 'meta.backup'].includes(k)) return '<span class="vis off" title="Only FactorLab sees this. It never reaches their copy.">FactorLab only</span>';
   if (ex && VIS_EX_OFF.has(k)) return internal ? '' : '<span class="vis off" title="Only FactorLab sees this. It never reaches their copy.">FactorLab only</span>';
+  if (ex && pgFilled(p) && !VIS_LIVE.has(k) && (HEAD_TAG[k] || VIS_ON.has(k))) return `<span class="vis if" title="Their pages use the lines from the call, not this box. If you change it, your answer prints instead, unless you already edited that line under Check every line.">${HEAD_TAG[k] || 'On their copy'} if you change it</span>`;
   if (HEAD_TAG[k]) return `<span class="vis head" title="This answer goes into a headline on their copy.">${HEAD_TAG[k]}</span>`;
   if (VIS_SHAPES.has(k)) return '<span class="vis on" title="Not printed, but it changes what their pages lead with.">Shapes their copy</span>';
   if (VIS_ON.has(k)) return '<span class="vis on" title="Your answer here can appear on what they receive.">On their copy</span>';
@@ -5827,8 +5833,9 @@ function confirmedPlan(p) {
 function unsureTag(sec, f) {
   const p = cur(); if (!p) return '';
   const us = unsureLive(p).filter(u => u.k === sec + '.' + f); if (!us.length) return '';
-  const vals = [...new Set(us.map(u => trunc(u.v, 40)))].slice(0, 3).join('; ');
-  return ` <span class="read-tag">Not confirmed yet${sec === 'm' ? '' : ': ' + esc(vals)}. Off their copy until you confirm it. <button class="qs-more" data-action="sure-ok" data-k="${esc(sec + '.' + f)}">It's right</button></span>`;
+  const held = unsurePrint(p).filter(u => u.k === sec + '.' + f), vals = [...new Set((held.length ? held : us).map(u => trunc(String(u.v).trim().replace(/[.;,\s]+$/, ''), 40)))].slice(0, 3).join('; '), what = sec === 'm' ? '' : ': ' + esc(vals);
+  const say = held.length ? `Not confirmed yet${what}. Off their copy until you confirm it.` : `Your AI wasn't sure about this${what}. Their pages don't use this box unless you change it.`;
+  return ` <span class="read-tag">${say} <button class="qs-more" data-action="sure-ok" data-k="${esc(sec + '.' + f)}"${held.length ? '' : ' title="Clears this note. Their pages stay the same."'}>${held.length ? "It's right" : "It's right, clear this note"}</button></span>`;
 }
 /* Words the CSM or the AI wrote for a question that asks for their exact words, but that aren't in the transcript
    word for word (meta.para): they print as the goal, without quote marks. */
@@ -5964,8 +5971,17 @@ function pgTwinOf(def, lines, was) {
   lines.forEach(l => { const t = ' ' + fillNorm(pgFull(def, l)) + ' ', n = w.filter(x => t.includes(' ' + x + ' ')).length / w.length; if (n > top) { top = n; best = l; } });
   return top >= .4 ? best : null;
 }
-/* Unconfirmed answers that could reach their copy. Once the pages come from the call, answers stay behind them. */
-const unsurePrint = p => isExact(p) && pgFilled(p) ? [] : unsureLive(p);
+/* Unconfirmed answers that confirming would put on their copy. Once a call has written the pages, most answers stay
+   behind them, but some print anyway (a prospect's ratings, a row the CSM changed), so this asks the pages themselves:
+   does their copy change when this one answer is held back? */
+let unsureMemo = { key: '', out: [] };
+function unsurePrint(p) {
+  const us = unsureLive(p); if (!us.length || !isExact(p) || !pgFilled(p)) return us;
+  const key = JSON.stringify([p.id, p.data, p.meta]); if (unsureMemo.key === key) return unsureMemo.out;
+  const hc = headCollect; headCollect = null; let out = us;
+  try { const see = xs => presentHtml(Object.assign({}, p, { meta: Object.assign({}, p.meta, { unsure: xs }) }), true), full = see([]); out = us.filter(u => see([u]) !== full); if (!out.length && see(us) !== full) out = us; } finally { headCollect = hc; }
+  unsureMemo = { key, out }; return out;
+}
 const pgKey = s => 'a' + hlHash(lowTrim(s)).toString(36);
 /* What prints in a spot: the call's lines and the CSM's. Before a call has written the pages, the plan's own answers
    print. Afterward an answer prints only when the CSM added or changed it, and it takes the place of the call's line
@@ -9592,17 +9608,18 @@ function fillHtml(p) {
       ${p.meta.template === 'prospect' && st.items.custCall ? '' : pathHtml(p, st.items.said)}
       ${st.items.custCall ? `<div class="fill-warn"><b>Your AI says this was a call with a customer, not a prospect.</b> A customer plan fits it better: their goal, Day 1, owners and milestones. <button class="btn small primary" data-action="fill-tocustomer">Make it a customer plan</button> <span>Their name and logo stay; anything in this prospect plan is kept, set aside. Then fill it from this call again.</span></div>` : ''}
       ${(st.items.skipped || []).length ? `<div class="fill-warn"><b>Your AI skipped ${st.items.skipped.length} question${st.items.skipped.length === 1 ? '' : 's'} marked Always answer:</b> ${esc(st.items.skipped.join('; '))}. Ask it for ${st.items.skipped.length === 1 ? 'that one' : 'those'}, or they go in the notes as things to ask.</div>` : ''}
-      <div class="fill-bar"><b>${st.items.length} new answer${st.items.length === 1 ? '' : 's'} found${st.items.dup ? `, plus ${st.items.dup} already in the plan` : ''}.</b>${(() => { const k = st.items.filter(it => !it.ok && ((it.flags || []).length || it.sure === false || it.qmiss || it.clash)).length; return k ? ` <b class="ln-n">${k} need${k === 1 ? 's' : ''} a look.</b>` : ''; })()} Untick anything that's wrong. Anything marked in orange can go in, but it stays off their copy until you press It's right.${(st.paste || '').trim() || st.docs.length ? ' Every quote, number and name was checked against the transcript.' : ' Quotes weren\'t checked: the transcript isn\'t on this page.'}
+      <div class="fill-bar"><b>${st.items.length} new answer${st.items.length === 1 ? '' : 's'} found${st.items.dup ? `, plus ${st.items.dup} already in the plan` : ''}.</b>${(() => { const k = st.items.filter(it => !it.ok && ((it.flags || []).length || it.sure === false || it.qmiss || it.clash)).length; return k ? ` <b class="ln-n">${k} need${k === 1 ? 's' : ''} a look.</b>` : ''; })()} Untick anything that's wrong. ${st.items.some(x => x.key === 'pg') ? "Under What they'll read, anything" : 'Anything'} marked in orange can go in, but it stays off their copy until you press It's right.${(st.paste || '').trim() || st.docs.length ? ' Every quote, number and name was checked against the transcript.' : ' Quotes weren\'t checked: the transcript isn\'t on this page.'}
         <span class="fill-bar-act"><button class="qs-more" data-action="fill-tick" data-on="1">Tick all</button><button class="qs-more" data-action="fill-tick" data-on="">Untick all</button></span></div>
       ${st.items.length ? spellHtml('fill-spell') : ''}
       ${(() => {
+        const pgOn = st.items.some(x => x.key === 'pg' && x.on), behind = it => { const [t, a, b] = it.key.split('|'); return pgOn && it.key !== 'pg' && !VIS_LIVE.has(t === 'd' ? a + '.' + b : t === 'm' ? 'meta.' + a : ''); };   // the call's lines print, so this answer won't
         const card = ([it, i]) => { const bad = it.key === 'pg' && !it.ok && (!it.sure || (it.flags || []).length), wait = !it.ok && !it.read && !/^confirmed/i.test(it.quote || '') && (it.key === 'pg' ? bad : (!it.sure || it.qmiss) && !/^(n\||misc|q\|)/.test(it.key));
           return `<label class="fill-item ${it.on ? 'on' : ''}"><input type="checkbox" data-fill-item="${i}" ${it.on ? 'checked' : ''}>
         <span class="fill-body"><span class="fill-q">${esc(it.label)}${it.read ? '<span class="fill-flag">Our read, not their number: stays off their copy until you confirm it</span>' : it.sure || it.ok ? '' : '<span class="fill-flag">Your AI wasn\'t sure</span>'}${it.qmiss ? `<span class="fill-flag warn">${it.momentMiss ? 'Not their exact words: not found in the transcript' : 'Quote not found in the transcript: tick it only if the answer is right'}</span>` : ''}${(it.flags || []).filter(() => !it.ok).map(x => `<span class="fill-flag warn">${esc(x)}</span>`).join('')}${it.paraWhy ? `<span class="fill-flag">${esc(it.paraWhy)}</span>` : ''}${it.clash ? '<span class="fill-flag warn">Different from what\'s in the plan</span>' : ''}${(it.tips || []).map(x => `<span class="fill-flag">${esc(x)}</span>`).join('')}${it.addOn ? '<span class="fill-flag add">Adds this step</span>' : ''}</span>
         <span class="fill-a">${esc(it.show)}</span>
         ${it.now ? `<span class="fill-now">${it.add ? esc(it.now) : it.start ? 'Takes the place of our starting text: ' + esc(it.now) : (it.mine ? 'You wrote: ' : 'Now: ') + esc(it.now) + (it.on ? '' : '. Tick to replace it.')}</span>` : ''}
         ${it.quote ? (/^confirmed/i.test(it.quote) ? '<span class="fill-quote">You confirmed this in your AI chat</span>' : `<span class="fill-quote">“${esc(String(it.quote).split('\n').join('” and “'))}”${it.who ? ' ' + esc(it.who) : ''}</span>`) : ''}
-        ${wait ? `<span class="fill-wait">Off their copy until you confirm it. <button class="qs-more" data-action="fill-ok" data-i="${i}">It's right</button></span>` : it.ok ? '<span class="fill-wait ok">You confirmed this</span>' : ''}</span></label>`; };
+        ${wait ? `<span class="fill-wait">${behind(it) ? "Their pages use the lines above, not this answer." : 'Off their copy until you confirm it.'} <button class="qs-more" data-action="fill-ok" data-i="${i}">It's right</button></span>` : it.ok ? '<span class="fill-wait ok">You confirmed this</span>' : ''}</span></label>`; };
         const grp = g => `<div class="fill-group"><div class="fill-step">${esc(g.step)}</div>${g.list.map(card).join('')}</div>`, isPg = g => pgSteps.includes(g.step) || g.step === 'Said on the call, not on any page', front = groups.filter(isPg), back = groups.filter(g => !isPg(g)), nb = back.reduce((t, g) => t + g.list.length, 0), look = back.reduce((t, g) => t + g.list.filter(([it]) => !it.ok && (!it.sure || it.qmiss || it.clash)).length, 0);
         if (!st.items.length) return '<p class="empty-note">Nothing new in the reply. Everything it found is already in the plan.</p>';
         if (!front.length) return back.map(grp).join('');
