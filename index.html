@@ -5789,7 +5789,7 @@ const PG_SPOTS = [
   { k: 'c4.people', pg: 4, label: 'People', max: 10, cols: [['name', 'their name', 50], ['role', 'their role, only if it was said', 60], ['side', 'them, us, or the name of another company they work for', 40]], ask: 'Everyone involved on both sides. Never a role you worked out yourself.' },
   { k: 'c4.rhythm', pg: 4, label: "How we'll stay in touch", max: 4, cols: [['when', 'how often', 30], ['what', 'what happens', 120]], ask: 'Only a check-in or routine they agreed to. A target is not a routine.' },
   { k: 'c4.ideas', pg: 4, label: 'Ideas to try', max: 4, cols: [['text', 'the idea', 110]], ask: 'Ideas somebody raised that were not decided.' },
-  { k: 'c5.groups', pg: 5, label: 'Who does what', max: 6, cols: [['group', 'the group', 44], ['ask', 'what they were asked to do', 150], ['why', "why it's good for them", 130], ['who', 'who trains or helps them', 44], ['when', 'when', 30]], ask: 'Only groups the call talked about.' },
+  { k: 'c5.groups', pg: 5, label: 'Who does what', max: 6, cols: [['group', 'the group', 44], ['ask', 'what they were asked to do', 150], ['why', "why it's good for them", 130], ['who', 'who trains or helps them', 44], ['when', 'when', 30]], ask: 'Only groups the call talked about. "Why it\'s good for them" is something better for that group, as somebody on the call put it. A duty, a burden or the reason we need them isn\'t that: leave it blank unless somebody said how it helps them.' },
   { k: 'c5.setup', pg: 5, label: 'Setup and access', max: 6, cols: [['item', 'what has to be set up', 60], ['need', 'Yes or To decide', 14], ['them', 'who on their side', 50], ['us', 'who at FactorLab', 50], ['status', 'Not started, In progress, Tested or Done', 20]], ask: 'Only setup items the call talked about.' },
   { k: 'c5.projects', pg: 5, label: 'Projects', max: 40, cols: [['project', 'the project', 60], ['region', 'region', 30], ['lead', 'who leads it', 60], ['crews', 'crews and languages', 60], ['launch', 'launch date', 30], ['status', 'status', 20]], ask: 'Only projects named on the call.' },
   { k: 'c6.own', pg: 6, label: 'From your own steps', max: 60, live: true, cols: [['step', 'the step', 80], ['label', 'the question', 140], ['text', 'the answer', 500]] }   // live: always the CSM's own answers, never asked of the AI
@@ -5916,7 +5916,8 @@ function ownLines(p) {   // [step, question, answer] for everything ticked
 /* ---- The plan's own answers, spot by spot. Each line: { text | row, from: the step it was typed on }. ---- */
 function whenRank(w) {
   const t = lowTrim(w); if (!t) return 9e6;
-  const mo = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].findIndex(x => new RegExp('\\b' + x).test(t));
+  let mo = ['jan(?:uary)?', 'feb(?:ruary)?', 'mar(?:ch)?', 'apr(?:il)?', '(?:may(?= \\d|,|$)|(?:in|by|early|mid|late|before|after|of|until|from|end of)[ -]may)', 'june?', 'july?', 'aug(?:ust)?', 'sept?(?:ember)?', 'oct(?:ober)?', 'nov(?:ember)?', 'dec(?:ember)?'].findIndex(x => new RegExp('\\b' + x + '\\b').test(t)) + 1 || ({ spring: 4, summer: 7, fall: 10, autumn: 10, winter: 1, q1: 2, q2: 5, q3: 8, q4: 11 }[(t.match(/\b(spring|summer|fall|autumn|winter|q[1-4])\b/) || [])[1]] || 0);
+  mo--;
   const iso = t.match(/(\d{4})-(\d{2})-(\d{2})/); if (iso) return +iso[1] * 372 + (+iso[2] - 1) * 31 + +iso[3];
   if (mo < 0) { const base = new Date().getFullYear() * 372 + new Date().getMonth() * 31 + new Date().getDate();
     if (/\b(now|today|right away|asap|this week|tomorrow|day (?:of|after)|this afternoon)\b/.test(t)) return 1; if (/\bnext week|week after|after (?:the|our|this) call\b/.test(t)) return 2;
@@ -5927,6 +5928,16 @@ function whenRank(w) {
 }
 /* A lower-case start only for an everyday word: "Farid has an answer" keeps its capital. */
 const exLow = x => /^(?:a|an|the|your|our|every|each|all|some|most|we|you|they|it|people|crews?|foremen|leaders?|how|when|what|who|where|more|less|fewer|better|one|two|three|a group|regions?|projects?|forms?|new|their|this|these|name|typing|no|not|getting|time|talks?|plans?)\b/i.test(String(x || '').trim()) ? hlLow(x) : String(x || '').trim().replace(/[.!?]+$/, '');
+/* Quote marks that come out even: the pair around a whole line comes off, a lone one comes off, and a quote inside a quote uses single marks. */
+function unq(s) {
+  s = String(s || '').trim(); const n = (s.match(/["“”]/g) || []).length, a = /^["“]/.test(s), z = /["”]$/.test(s);
+  if (!n) return s;
+  if (a && z && (n === 2 || /["”]{2}$/.test(s))) return s.slice(1, -1).trim();
+  if (n % 2) return (a ? s.slice(1) : z ? s.slice(0, -1) : s).trim();
+  return s;
+}
+const inQ = s => unq(s).replace(/["“”]/g, "'");
+function exSent(x) { x = unq(x).replace(/\s+/g, ' '); if (!x) return ''; x = npCap(x); return /[.!?]["”']?$/.test(x) ? x : x + '.'; }
 function exAnswers(p) {
   const m = p.meta, vis = visibleSections(p).filter(s => !stepOff(p, s.key)), has = k => vis.some(s => s.key === k), d = k => (has(k) && p.data[k]) || {}, out = {};
   const put = (k, from, x) => { if (x && (typeof x === 'object' ? Object.values(x).some(v => String(v || '').trim()) : String(x).trim())) (out[k] = out[k] || []).push(typeof x === 'object' ? { row: x, from } : { text: String(x).trim(), from }); };
@@ -5938,7 +5949,7 @@ function exAnswers(p) {
   if (g.today) put('c1.sub', G, g.today);
   else {
     const day = m.day1 && m.day1 > localIso(new Date()) ? 'Your crews start ' + hlDay(m.day1) + '.' : '', cost = String(g.cost || '').trim();
-    const s = [cost && 'What it costs today: ' + exLow(hlSent(cost)).replace(/[.!?]*$/, '.'), day].filter(Boolean).join(' '); if (s) put('c1.sub', G, s);
+    const s = [cost && 'What it costs today: ' + exLow(exSent(cost)).replace(/[.!?]*$/, '.'), day].filter(Boolean).join(' '); if (s) put('c1.sub', G, s);
   }
   if (words) put(isPara(p, words) || G === 'fcObjective' ? 'c1.goalPlain' : 'c1.goal', G, words);
   if (words) put('c1.goalAbout', G, g.wordsAbout);
@@ -6078,7 +6089,7 @@ function exactPages0(p, customer) {
   const add = (id, kicker, blocks, need) => {
     const h = one('c' + id + '.head'), s = one('c' + id + '.sub'), own = !!h, body = blocks.filter(Boolean).join('');
     if (!body && !(id === 1 && (h || s))) return;
-    const pg = npPage(pages.length + 1, kicker, h ? hlSent(h.text) : EX_HEADS[id](yr) + '.', s ? s.text : '', body, false, own, need);
+    const pg = npPage(pages.length + 1, kicker, h ? exSent(h.text) : EX_HEADS[id](yr) + '.', s ? s.text : '', body, false, own, need);
     pages.push(Object.assign(pg, { ex: true, spHead: h && 'c' + id + '.head:' + h.id, spSub: s && 'c' + id + '.sub:' + s.id, waitHead: h && wait(h), waitSub: s && wait(s) }));
   };
   const who = l => { const w = String(l.row.who || '').trim(); return /^customer$/i.test(w) ? Object.assign({}, l, { row: Object.assign({}, l.row, { who: acct }) }) : /^factorlab, then customer$/i.test(w) ? Object.assign({}, l, { row: Object.assign({}, l.row, { who: 'FactorLab, then ' + acct }) }) : l; };
@@ -6086,7 +6097,7 @@ function exactPages0(p, customer) {
   const loose = l => l.by === 'call' && (l.flags || []).some(x => /exact words/.test(x)), said = l => !loose(l) && !isPara(p, l.row ? l.row.what : l.text);   // right, but not word for word: it prints without quote marks
   const goal = one('c1.goal'), plain = one('c1.goalPlain'), about = one('c1.goalAbout'), b1 = [], steps2 = U('c2.steps'), results = U('c3.results').filter(l => l.row.before || l.row.now || l.row.means);
   if (goal || plain) {
-    const q = goal ? String(goal.text).trim().replace(/^["“]+|["”]+$/g, '') : '', size = n => n > 240 ? 's' : n > 140 ? 'm' : '', main = goal ? q : plain.text;
+    const q = goal ? inQ(goal.text) : '', size = n => n > 240 ? 's' : n > 140 ? 'm' : '', main = goal ? q : plain.text;
     b1.push(`<div class="np-banner ex-b"><div class="np-lab">Your goal for ${yr}${goal && said(goal) ? ', in your words' : ''}</div><div class="np-q ${size(main.length)}">${goal ? (said(goal) ? `"<span data-sp="c1.goal:${esc(goal.id)}">${esc(q)}</span>"` : T('c1.goal', goal)) : T('c1.goalPlain', plain)}${wait(goal || plain)}</div>${goal && goal.who ? `<div class="np-about">${esc(goal.who)}</div>` : ''}${goal && plain ? `<div class="np-about">${T('c1.goalPlain', plain)}${wait(plain)}</div>` : ''}${about ? `<div class="np-about">(${T('c1.goalAbout', about)})</div>` : ''}</div>`);
   }
   const top = U('c1.top');
@@ -6110,7 +6121,7 @@ function exactPages0(p, customer) {
   // ---- 03 How we'll know it's working ----
   const tiles = U('c3.tiles'), seen = U('c3.seen');
   const tileHtml = tiles.length ? [].concat(...[tiles.slice(0, 4), tiles.slice(4, 8), tiles.slice(8)].filter(x => x.length).map(ts => `<div class="np-tiles ex-b" style="grid-template-columns:repeat(${ts.length},minmax(0,1fr))">${ts.map(l => `<div class="np-tile">${l.row.big ? `<div class="v">${T('c3.tiles', l, 'big')}</div>` : ''}<div class="t">${T('c3.tiles', l, 'what')}${l.row.about ? ` <span class="np-about-i">(${T('c3.tiles', l, 'about')})</span>` : ''}</div>${l.row.kind ? `<div class="np-kind">${esc(proofTag(/^see$/i.test(l.row.kind) ? 'see' : l.row.kind))}</div>` : ''}${wait(l)}</div>`).join('')}</div>`)) : [];
-  const seenHtml = seen.length ? block("What you've told us so far", `<div class="np-notes">${seen.map(l => `<p>${!said(l) ? T('c3.seen', l, 'what') : `"<span data-sp="${esc('c3.seen:' + l.id + '.what')}">${esc(String(l.row.what).trim().replace(/^["“]+|["”]+$/g, ''))}</span>"`}${l.row.about ? ` (${T('c3.seen', l, 'about')})` : ''} ${esc(l.row.who || '')}${wait(l)}</p>`).join('')}</div>`) : '';
+  const seenHtml = seen.length ? block("What you've told us so far", `<div class="np-notes">${seen.map(l => `<p>${!said(l) ? T('c3.seen', l, 'what') : `"<span data-sp="${esc('c3.seen:' + l.id + '.what')}">${esc(inQ(l.row.what))}</span>"`}${l.row.about ? ` (${T('c3.seen', l, 'about')})` : ''} ${esc(l.row.who || '')}${wait(l)}</p>`).join('')}</div>`) : '';
   const more3 = U('c3.more');
   add(3, "How we'll know it's working", [...tileHtml, m.mode === 'renew' ? '' : resHtml, table('', 'c3.checks', U('c3.checks'), [['when', 'When', 20], ['what', 'What happens', 48], ['how', "How we'll know", 32]], 1), seenHtml,
     more3.length ? `<div class="np-notes ex-b">${more3.map(l => `<p><b>${T('c3.more', l, 'label')}${l.row.label ? ':' : ''}</b> ${T('c3.more', l, 'text')}${wait(l)}</p>`).join('')}</div>` : ''], "Add They'll call this worth it when on Their goal.");
@@ -6229,12 +6240,12 @@ function exactProspect0(p, customer) {
   const d = k => p.data[k] || {}, w = d('pxWho'), t = d('pxToday'), top = d('pxTop'), A = pxAnswers(p), U = k => pgUse(p, k, A[k], customer), one = k => U(k)[0] || null, pages = [];
   const wait = l => !customer && pgWaits(l) ? '<span class="ex-wait">Not confirmed</span>' : '', T = (k, l, col) => { const v = col ? l.row[col] : l.text; return v ? `<span data-sp="${esc(k + ':' + l.id + (col ? '.' + col : ''))}">${esc(String(v).trim())}</span>` : ''; };
   const picks = (top.areas || []).filter(Boolean), chosen = [...new Set(picks.map(pxByPain).filter(Boolean))].slice(0, 3), heard = U('p2.heard'), nums = U('p2.numbers'), h1 = one('p1.head'), s1 = one('p1.sub'), h2 = one('p2.head');
-  const score = pxNum10(t.score, 10), target = pxNum10(t.target, 10), together = pxNum10(t.together, 5), quote = String(top.moment || '').trim().replace(/^["“]+|["”]+$/g, ''), mq = quote && !isPara(p, quote) ? quote : '', worth = String(t.worth || '').trim().replace(/^["“]+|["”]+$/g, '');
-  const push = (kicker, h, head, sub, body, need, fill) => { const pg = npPage(pages.length + 1, kicker, h ? hlSent(h.text) : head, sub ? sub.text : '', body.filter(Boolean).join(''), false, !!h, need); pages.push(Object.assign(pg, { ex: true, fill: fill || [], spHead: h && (kicker === 'What we heard' ? 'p1' : 'p2') + '.head:' + h.id, spSub: sub && 'p1.sub:' + sub.id, waitHead: h && wait(h), waitSub: sub && wait(sub) })); };
+  const score = pxNum10(t.score, 10), target = pxNum10(t.target, 10), together = pxNum10(t.together, 5), quote = String(top.moment || '').trim().replace(/^["“]+|["”]+$/g, ''), mq = quote && !isPara(p, quote) ? inQ(top.moment) : '', worth = String(t.worth || '').trim().replace(/^["“]+|["”]+$/g, '');
+  const push = (kicker, h, head, sub, body, need, fill) => { const pg = npPage(pages.length + 1, kicker, h ? exSent(h.text) : head, sub ? sub.text : '', body.filter(Boolean).join(''), false, !!h, need); pages.push(Object.assign(pg, { ex: true, fill: fill || [], spHead: h && (kicker === 'What we heard' ? 'p1' : 'p2') + '.head:' + h.id, spSub: sub && 'p1.sub:' + sub.id, waitHead: h && wait(h), waitSub: sub && wait(sub) })); };
   const readMark = f => !customer && isRead(p, 'pxToday', f) ? ' (our read, not confirmed)' : '';
   const qs = s => s.length > 300 ? 'xs' : s.length > 190 ? 's' : s.length > 110 ? 'm' : '', cards = [], b1 = [];
   if (mq) cards.push(`<div class="pz-quote"><div class="np-lab">The line that stuck with us</div><div class="pz-q ${qs(mq)}">&ldquo;${esc(mq)}&rdquo;</div>${top.momentWhy ? `<div class="pz-qwhy">(${esc(npCap(String(top.momentWhy).trim().replace(/^\(|[).]+$/g, '')))}.)</div>` : ''}${top.momentWho ? `<div class="pz-qwho">${esc(top.momentWho)}</div>` : ''}</div>`);
-  if (worth) cards.push(`<div class="pz-worth ${mq ? '' : 'solo'}"><div class="np-lab">What success looks like to you</div><p class="${qs(worth)}">${esc(hlSent(worth))}</p></div>`);
+  if (worth) cards.push(`<div class="pz-worth ${mq ? '' : 'solo'}"><div class="np-lab">What success looks like to you</div><p class="${qs(worth)}">${esc(exSent(worth))}</p></div>`);
   if (cards.length) b1.push(`<div class="pz-p1 ex-b ${cards.length === 1 ? 'one' : ''}">${cards.join('')}</div>`);
   if (score || target || together) b1.push(`<div class="pz-gauge p1 ex-b">${score || target ? `<div><div class="np-l2">${score ? "How you rated your crews' planning conversations, 1 to 10" : "The number you want for your crews' planning conversations, 1 to 10"}</div><div class="pz-bar">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => `<span class="${i <= score ? 'on' : ''} ${i === target ? 'goal' : ''}">${i}</span>`).join('')}</div><div class="pz-key">${[score && 'Today: ' + score + readMark('score'), target && 'Your goal: ' + target].filter(Boolean).join(' · ')}</div></div>` : ''}${together ? `<div><div class="np-l2">How closely safety and operations plan together, 1 to 5</div><div class="pz-dots">${[1, 2, 3, 4, 5].map(i => `<span class="${i <= together ? 'on' : ''}"></span>`).join('')}<b>${together} of 5${readMark('together')}</b></div></div>` : ''}</div>`);
   const ptop = U('p1.top');
@@ -6252,7 +6263,7 @@ function exactProspect0(p, customer) {
     const lead = chosen[0];
     push('Where you stand', h2, lead ? 'You put this first: ' + lead.goal.charAt(0).toLowerCase() + lead.goal.slice(1).replace(/[.]+$/, '') + '.' : 'What you told us, next to what the best teams do.', null, [
       rows.length ? `<div class="pz-sch"><span></span><span>What we heard from you</span><span>What the best teams do</span></div>` : '',
-      ...rows.map(({ s, ls, as }) => { const st = as.includes(chosen[0]) ? 'gap' : as.length ? 'focus' : '', best = [...new Set(as.map(a => a.bestShort))].join(' ') || s.bestShort; return `<div class="pz-scr ex-b ${st}"><div><div class="pz-nm">${esc(s.label)}</div>${st ? `<span class="pz-pill ${st}">${st === 'gap' ? 'Your first pick' : 'One of your picks'}</span>` : ''}</div><div class="pz-heard">${ls.map(l => `<div class="ex-h">${l.row.lead ? `<b>${T('p2.heard', l, 'lead')}:</b> ` : ''}${T('p2.heard', l, 'text')}${/[.!?]$/.test(l.row.text || '') ? '' : '.'}${wait(l)}</div>`).join('')}</div><div class="pz-best">${esc(best)}</div></div>`; }),
+      ...rows.map(({ s, ls, as }) => { const st = as.includes(chosen[0]) ? 'gap' : as.length ? 'focus' : '', best = [...new Set(as.map(a => a.bestShort))].join(' ') || s.bestShort; return `<div class="pz-scr ex-b ${st}"><div><div class="pz-nm">${esc(s.label)}</div>${st ? `<span class="pz-pill ${st}">${st === 'gap' ? 'Your first pick' : 'One of your picks'}</span>` : ''}</div><div class="pz-heard">${ls.map(l => `<div class="ex-h">${l.row.lead ? `<b>${T('p2.heard', l, 'lead')}:</b> ` : ''}${T('p2.heard', l, 'text')}${/[.!?]["”']?$/.test(l.row.text || '') ? '' : '.'}${wait(l)}</div>`).join('')}</div><div class="pz-best">${esc(best)}</div></div>`; }),
       nums.length ? `<div class="ex-b"><div class="np-l">Your numbers</div><div class="pz-stats pz-own" style="grid-template-columns:repeat(${nums.length},minmax(0,1fr))">${nums.map(l => `<div class="pz-st"><div class="pz-v">${T('p2.numbers', l, 'num')}</div><div class="pz-t">${T('p2.numbers', l, 'what')}${wait(l)}</div></div>`).join('')}</div></div>` : ''], 'Add What it costs them today on Their top three to lead with it.', [stat()]);
   }
   base.filter(pg => /How to close the gaps|Where FactorLab fits/.test(pg.kicker || '') || !pg.kicker).forEach(pg => {
@@ -9077,7 +9088,8 @@ const NUM_WORDS = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6,
 function numsIn(text, all) {
   const out = new Set(), t = String(text || '').toLowerCase().replace(/(\d),(?=\d{3}\b)/g, '$1');
   (t.match(/\d+(?:\.\d+)?/g) || []).forEach(n => out.add(String(+n)));
-  if (all) (t.match(/\b(?:\d+|[a-z]+(?:[ -][a-z]+)?) point (?:\d+|[a-z]+)\b/g) || []).forEach(x => { const [a, b] = x.split(' point '), v = y => /^\d+$/.test(y) ? +y : y.split(/[ -]/).reduce((r, w) => NUM_WORDS[w] == null ? r : (r || 0) + NUM_WORDS[w], null), i = v(a) != null ? v(a) : v(a.split(/[ -]/).pop()), f = v(b); if (i != null && f != null) out.add(String(+(i + '.' + f))); });   // "three point nine" is 3.9
+  if (all) (t.match(/\b(?:\d+|[a-z]+(?:[ -][a-z]+)?) point (?:\d+|[a-z]+)\b/g) || []).forEach(x => { const [a, b] = x.split(' point '), v = y => /^\d+$/.test(y) ? +y : y.split(/[ -]/).reduce((r, w) => NUM_WORDS[w] == null ? r : (r || 0) + NUM_WORDS[w], null), i = v(a) != null ? v(a) : v(a.split(/[ -]/).pop()), f = v(b); if (f != null) out.add(String(+((i == null ? 0 : i) + '.' + f))); });   // "three point nine" is 3.9, and "point eight" on its own is 0.8
+  if (all) (t.match(/\b(?:\d+|[a-z]+(?:-[a-z]+)?) and a half\b/g) || []).forEach(x => { const a = x.replace(/ and a half$/, ''), i = /^\d+$/.test(a) ? +a : a.split('-').reduce((r, w) => NUM_WORDS[w] == null ? r : (r || 0) + NUM_WORDS[w], null); if (i != null) out.add(String(i + .5)); });
   const w = t.replace(/[,.;:?!]/g, ' | ').replace(/[^a-z0-9\s|-]/g, ' ').replace(/-/g, ' ').split(/\s+/); let run = [];
   const flush = () => {
     if (!run.length) return;
@@ -9095,7 +9107,7 @@ function numsIn(text, all) {
 }
 const MONTH_RE = /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/gi;
 const monthsIn = t => new Set((String(t || '').replace(/\bMay\b(?!\s+\d)/g, (m, i, all) => /\b(?:in|by|until|till|from|since|mid|early|late|before|after|through|of|to|and|last|next|this)[\s-]+$/i.test(all.slice(0, i)) ? m : '').match(MONTH_RE) || []).filter(x => !/^(may|mar)$/.test(x)).map(x => x.slice(0, 3).toLowerCase()));   // "may" and "mar" as plain words don't count
-const NAME_OK = /^(i['’](?:d|m|ve|ll)|factorlab|smarttagit|together|english|spanish|day|i|i'm|i'll|a|an|the|and|or|of|for|to|in|on|at|by|with|from|yes|no|done|not|started|idea|monday|tuesday|wednesday|thursday|friday|saturday|sunday|us|them|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|ai|mid|q[1-4])$/i;
+const NAME_OK = /^(i['’](?:d|m|ve|ll)|factorlab|smarttagit|together|english|spanish|day|am|pm|[a-z]|i'm|i'll|an|the|and|or|of|for|to|in|on|at|by|with|from|yes|no|done|not|started|idea|monday|tuesday|wednesday|thursday|friday|saturday|sunday|us|them|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|ai|mid|q[1-4])$/i;
 /* Capitalized words that aren't just the start of a sentence: people, projects, programs, systems. */
 function namesIn(t, isName) {
   const out = []; String(t || '').split(/(?<=[.!?:·"“(])\s+|\n/).forEach(s => { const w = s.match(/[A-Za-z][\w'’&-]*/g) || []; w.forEach((x, i) => {
@@ -9135,6 +9147,8 @@ function noDates(B, t) {
     .replace(/\b([A-Z][a-z]{2,8})\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s*20\d\d)?/g, (m, mo, d) => { if (!B.date) return m; const x = parseLooseDate(mo + ' ' + d, B.date); if (!x) return m; return nearDay(B, (new Date(x + 'T12:00:00') - new Date(B.date + 'T12:00:00')) / 864e5) ? ' ' : m; });   // the day of the call itself, or "today", "tomorrow" and "this week" as a date
 }
 const nearDay = (B, far) => far === 0 || (far >= -1 && far <= 7 && ['today', 'tomorrow', 'week', 'morning', 'yesterday', 'afternoon'].some(w => B.words.has(w)));
+/* The month of the call itself, and the one before or after it when they said "last month" or "next month". A day in it still has to be said. */
+function callMonth(B, x) { if (!B.date) return false; const at = +B.date.slice(5, 7) - 1, M = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'], said = w => (' ' + B.n + ' ').includes(' ' + w + ' month '); return M[at] === x || (said('last') && M[(at + 11) % 12] === x) || (said('next') && M[(at + 1) % 12] === x); }
 /* What's wrong with a line for their pages, in plain words. Empty means it passed. */
 function lineFlags(B, def, l) {
   const out = [], chat = /^confirmed/i.test(l.quote || ''), full = pgFull(def, l);
@@ -9153,8 +9167,8 @@ function lineFlags(B, def, l) {
     }
   }
   const nums = [...numsIn(noDates(B, full.replace(/\b(\d{1,2}):00\b/g, '$1')))].filter(n => !B.nums.has(n) && !/^20(2[4-9]|3\d)$/.test(n)); const nums1 = nums.filter(n => n !== '0'); if (nums1.length) out.push('"' + nums1[0] + '" wasn\'t said on the call');
-  const mo = [...monthsIn(noDates(B, full))].filter(x => !B.months.has(x)); if (mo.length) out.push('The month ' + npCap(mo[0]) + " wasn't said on the call");
-  const nm = [].concat(...(def.cols ? def.cols.map(c => namesIn(l.row[c[0]], /^(who|name|them|us|lead)$/.test(c[0]))) : [namesIn(l.text)])).filter(x => !x.toLowerCase().split(/['’-]/).every(y => !y || B.words.has(y)));
+  const mo = [...monthsIn(noDates(B, full))].filter(x => !B.months.has(x) && !callMonth(B, x)); if (mo.length) out.push('The month ' + npCap(mo[0]) + " wasn't said on the call");
+  const nm = [].concat(...(def.cols ? def.cols.map(c => namesIn(l.row[c[0]], /^(who|name|them|us|lead)$/.test(c[0]))) : [namesIn(l.text)])).filter(x => !x.toLowerCase().split(/['’-]/).every(y => !y || B.words.has(y) || B.words.has(y + 's') || (y.length > 3 && B.words.has(y.replace(/s$/, '')))));
   if (nm.length) out.push('"' + nm[0] + '" isn\'t in the transcript spelled that way');
   if (def.k === 'c4.people' && l.row.role && l.quote && B.on) { const w = fillNorm(l.row.role).split(' ').filter(x => x.length > 3); if (w.length && !w.some(x => B.words.has(x) || B.words.has(x + 's') || B.words.has(x.replace(/s$/, '')))) out.push("Nobody said that's their role"); }
   return out;
@@ -9190,6 +9204,8 @@ function spellAll(x, heard, right) {
   return go(x, '');
 }
 const spellHtml = act => `<div class="spell"><b>A name spelled wrong?</b><input type="text" data-spell="heard" placeholder="How it reads now" aria-label="How it reads now"><input type="text" data-spell="right" placeholder="How they spell it" aria-label="How they spell it"><button class="btn small" data-action="${act}">Fix it everywhere</button></div>`;
+/* A headline that names this very step: most of the step's longer words are in it. */
+function sameStep(head, what) { const h = ' ' + fillNorm(head) + ' ', w = [...new Set(fillNorm(what).split(' ').filter(x => x.length > 3))].map(x => x.slice(0, 5)); return w.length > 0 && w.filter(x => h.includes(' ' + x)).length >= Math.ceil(w.length * .6); }
 /* Review items for the pages part. A line the CSM wrote or edited is never replaced without a tick. */
 function pageItems(p, obj, B) {
   const items = [], edits = p.meta.docEdits || {}, lost = [];
@@ -9207,7 +9223,7 @@ function pageItems(p, obj, B) {
     const notes = [...pgLong(def, l).map(([, n, max]) => `Long: ${n} characters, and ${max} reads best there`), lineVoice(def, l)].filter(Boolean);
     items.push({ key: 'pg', line: l, ex: ex && ex.id, step, label: def.label, show: pgShow(def, l), quote: l.quote, who: l.who, sure: l.sure, flags: l.flags, tips: notes, now: ex ? (edit ? docNorm(edits[edit].replace(/<[^>]+>/g, ' ')) : pgShow(def, ex)) : '', on: !mine, mine });
   });
-  const hd = items.find(x => x.line && x.line.spot === 'c4.head' && /\bfirst\b/i.test(x.line.text)), at = hd && whenRank(hd.line.text), sooner = hd && at > 3 && at < 8e6 && items.find(x => x.line && /^c4\.steps$/.test(x.line.spot) && !/done/i.test(x.line.row.status) && whenRank(x.line.row.when) > 3 && whenRank(x.line.row.when) < at);
+  const hd = items.find(x => x.line && x.line.spot === 'c4.head' && /\bfirst\b/i.test(x.line.text)), at = hd && whenRank(hd.line.text), sooner = hd && at > 3 && at < 8e6 && items.find(x => x.line && /^c4\.steps$/.test(x.line.spot) && !/done/i.test(x.line.row.status) && whenRank(x.line.row.when) > 3 && whenRank(x.line.row.when) < at && !sameStep(hd.line.text, x.line.row.what));
   if (sooner) { hd.line.flags = hd.flags = hd.flags.concat('It says first, but "' + trunc(sooner.line.row.what, 50) + '" comes sooner (' + sooner.line.row.when + ')'); }
   items.lost = lost;
   return items;
