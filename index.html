@@ -6186,7 +6186,7 @@ function fitJoin(st) {
     if (fitOver(a) > 1) {   // it doesn't all fit: the rest carries on to the next page, unless too little of it would start here
       const undo = () => { bb.append(...kids); bb.before(top); wrap.remove(); i++; };
       if (pageFree(b) > .97 && kids.length < 2) { undo(); continue; }
-      const keep = kids.map(k => k.cloneNode(true)), next = fitSplit(a), after = [...ab.children].indexOf(wrap), started = next && ab.children.length > after + 1 && !(ab.children.length === after + 2 && fitRowsOf(ab.lastElementChild) && fitRowsOf(ab.lastElementChild).rows.length < 2);
+      const keep = kids.map(k => k.cloneNode(true)), next = fitSplit(a), after = [...ab.children].indexOf(wrap), started = next && after >= 0 && ab.children.length > after + 1 && !(ab.children.length === after + 2 && fitRowsOf(ab.lastElementChild) && fitRowsOf(ab.lastElementChild).rows.length < 2);
       if (!started || fitOver(a) > 1) { if (next) next.remove(); while (wrap.nextSibling) wrap.nextSibling.remove(); bb.innerHTML = ''; bb.append(...keep); bb.before(top); wrap.remove(); i++; continue; }
       const k = next.querySelector('.np-kicker') || next.querySelector('.doc-title'), k2 = top.querySelector('.np-kicker') || top; if (k && k2) k.textContent = k2.textContent.replace(/ \(continued\)$/, '') + ' (continued)';
       b.remove(); i++; continue;
