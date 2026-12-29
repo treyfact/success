@@ -2978,6 +2978,13 @@ function pxChosen(p) { return ((p.meta.flow || {}).steps || []).map(x => pxArea(
 const QUICK_STEPS = ['goal', 'hypothesis', 'targets', 'owners', 'milestones'];
 const FLINTCO_STEPS = ['fcObjective', 'fcSimplify', 'fcValue', 'fcConverge', 'fcStandards', 'fcTrades', 'fcIncidents', 'fcRhythm', 'fcGovern', 'fcMeasures', 'fcYearEnd', 'fcPunch', 'fcReady'];
 const GUIDED_STEPS = () => SECTIONS.filter(s => s.core).map(s => s.key);
+/* The Guided Plan is lightweight (Keith, Dec 23, 2026: "two options: Guided (lightweight) or Custom Build"; Trey,
+   Dec 29: six steps). A new Guided Plan carries meta.light, and these three core steps sit on Build out this plan
+   instead. It stays a Guided Plan underneath, so Fill from a call still asks every question and adds any of these
+   steps the call covered (they're marked optional in the prompt). Plans saved before keep all their steps. */
+const LIGHT_OUT = ['recognition', 'economics', 'risks'];
+const coreFor = (p, s) => !!s.core && !(p && p.meta.light && LIGHT_OUT.includes(s.key));
+const GUIDED_LIGHT = () => GUIDED_STEPS().filter(k => !LIGHT_OUT.includes(k));
 /* Every multiple choice has "Something else", which opens a box to type in. A typed answer is saved
    as the answer itself, so the map, ready check and PDFs show it like any other choice. */
 const OTHER = 'Something else';
@@ -3345,7 +3352,7 @@ function hasWork(p, s) {
 /* A section is in the plan if it's one of its steps (core, for guided plans), the CSM added it,
    or it already has something in it. Written work never disappears. */
 function inPlan(p, s) {
-  const step = p.meta.flow ? inFlow(p, s.key) : s.core;
+  const step = p.meta.flow ? inFlow(p, s.key) : coreFor(p, s);
   if (step || (p.meta.sections || []).includes(s.key)) return true;
   const shelved = shelvedKeys(p);
   if (shelved && shelved.has(s.key)) return false;   // set aside by a template switch; its answers are kept
@@ -3408,7 +3415,7 @@ function setNeed(p, mode) {
   addSections(p, fresh);
   p.meta.needAdded = added.concat(fresh.filter(k => !added.includes(k)));
 }
-function planLabel(p) { return p.meta.template === 'quick' ? 'Guided Plan' : p.meta.flow ? (p.meta.flow.name || 'Custom Build') : 'Guided Plan'; }   // Quick Plans became the Guided Plan (Keith, Dec 23, 2026)
+function planLabel(p) { return p.meta.flow ? (p.meta.flow.name || 'Custom Build') : 'Guided Plan'; }
 function addSections(p, keys) {
   if (p.meta.flow) { keys.forEach(k => { if (!inFlow(p, k)) p.meta.flow.steps.push({ key: k }); }); return; }
   p.meta.sections = p.meta.sections || [];
@@ -3609,9 +3616,9 @@ function startHtml() {
     <div class="start-eyebrow">${p ? 'This plan' : 'New plan'}${nw.account ? ' · ' + esc(nw.account) : ''}</div>
     <h1 class="start-h">Pick a starting point</h1>
     <div class="start-list">
-      ${opt('quick', 'Guided Plan', 'Start here. Their goal, the change, where they stand, who owns it and what happens next. Add more steps any time with Build out this plan.', (QUICK_STEPS.length + 1) + ' steps')}
+      ${opt('guided', 'Guided Plan', 'Start here. Their goal, the change, where they stand, who owns it and what happens next. Add more steps any time with Build out this plan.', ((p && !p.meta.light && !p.meta.flow ? GUIDED_STEPS() : GUIDED_LIGHT()).length + 1) + ' steps')}
       ${opt('custom', 'Custom Build', 'Choose the steps, their order and the questions before you start, including the Flintco Plan steps.', 'You pick')}
-      ${now === 'guided' ? opt('guided', 'Guided Plan, all steps', 'The longer Guided Plan this plan started on, with recognition, economics and risks.', (GUIDED_STEPS().length + 1) + ' steps') : ''}
+      ${now === 'quick' ? opt('quick', 'Quick Plan', 'The shorter plan this one started on.', (QUICK_STEPS.length + 1) + ' steps') : ''}
       ${now === 'flintco' ? opt('flintco', 'Flintco Plan', "Barry's 2027 model plan, step by step, from the objective to the ready test.", (FLINTCO_STEPS.length + 1) + ' steps') : ''}
     </div>
     <div class="start-foot"><button class="btn ghost" data-action="start-back">${p ? 'Back: Account basics' : 'Back'}</button><span style="font-size:12.5px;color:var(--faint)">${p ? 'Anything you have written stays in the plan.' : 'Steps can be added or changed later.'}</span></div>
@@ -3645,12 +3652,13 @@ function switchStart(p, t) {
     return;
   }
   if (t === now && !(t === 'guided' && p.meta.flow)) { fadeSwap(() => { repick = false; currentSec = 'basics'; renderAll(); }); return; }
-  if (!confirm('Switch this plan to the ' + ({ flintco: 'Flintco Plan', quick: 'Guided Plan' }[t] || 'longer Guided Plan') + ' steps? Answers in other steps are set aside and come back if you switch back.')) return;
+  if (!confirm('Switch this plan to the ' + ({ flintco: 'Flintco Plan', quick: 'Quick Plan' }[t] || 'Guided Plan') + ' steps? Answers in other steps are set aside and come back if you switch back.')) return;
   const shape = shelf[t] || (t === 'flintco' || t === 'quick' ? seedFlow(t) : { sections: [] });
   shelveCurrent(p, t);
   if (shape.steps) { p.meta.flow = clone(shape); p.meta.sections = []; }
   else { p.meta.flow = null; p.meta.sections = (shape.sections || []).slice(); }   // null rather than delete, so a team code passes the change on
   p.meta.template = t;
+  if (t === 'guided' && !shelf.guided) p.meta.light = 1;   // a plan coming to the Guided Plan for the first time gets the lightweight one
   if (p.meta.rollout === 'full') addSections(p, rolloutKeys());   // the plan keeps its rollout size and what it needs this year
   p.meta.needAdded = [];
   setNeed(p, p.meta.mode);
@@ -3676,11 +3684,11 @@ function loadBuilds() { try { return JSON.parse(localStorage.getItem(BUILDS_KEY)
 function storeBuilds(all) { try { localStorage.setItem(BUILDS_KEY, JSON.stringify(all)); return true; } catch (e) { return false; } }
 function seedFlow(kind) {
   if (kind === 'flintco') return { name: 'Flintco Plan', steps: FLINTCO_STEPS.map(k => ({ key: k })), own: {} };
-  if (kind === 'quick') return { name: 'Guided Plan', steps: QUICK_STEPS.map(k => ({ key: k })), own: {} };
+  if (kind === 'quick') return { name: 'Quick Plan', steps: QUICK_STEPS.map(k => ({ key: k })), own: {} };
   if (kind === 'prospect') return { name: 'Prospect plan', steps: PX_BASE.concat([PX_END]).map(k => ({ key: k })), own: {} };
   if (kind === 'empty') return { name: '', steps: [], own: {} };
   if (kind && kind.startsWith('build:')) { const b = loadBuilds()[kind.slice(6)]; if (b) return clone({ name: b.name, steps: b.steps || [], own: b.own || {} }); }
-  return { name: '', steps: GUIDED_STEPS().map(k => ({ key: k })), own: {} };
+  return { name: '', steps: (kind === 'core' ? GUIDED_STEPS() : GUIDED_LIGHT()).map(k => ({ key: k })), own: {} };
 }
 function draftStep(i) {
   const st = builder.draft.steps[i]; if (!st) return {};
@@ -3711,7 +3719,7 @@ function builderHtml() {
     <p class="sec-intro">Pick the steps, put them in order and make them your own. Account basics always comes first. Save a build to use it again, or share the file so the team runs the same one.</p>
     <div class="bld-head">
       <div class="field"><label for="bName">Name this build</label><input type="text" id="bName" data-b="name" value="${esc(f.name)}" placeholder="e.g. Renewal plan, short"></div>
-      <div class="field"><label for="bSeed">Start from</label><select id="bSeed"><option value="quick">Guided Plan steps</option><option value="guided">All the core steps</option><option value="flintco">Flintco Plan steps</option>${builds.map(x => `<option value="build:${x.id}">Saved: ${esc(x.name)}</option>`).join('')}<option value="empty">Nothing, start empty</option></select></div>
+      <div class="field"><label for="bSeed">Start from</label><select id="bSeed"><option value="guided">Guided Plan steps</option><option value="core">All the core steps</option><option value="flintco">Flintco Plan steps</option>${builds.map(x => `<option value="build:${x.id}">Saved: ${esc(x.name)}</option>`).join('')}<option value="empty">Nothing, start empty</option></select></div>
       <button class="btn" data-bact="seed">Use these</button>
     </div>
     <div class="bld-count">${n + 1} step${n ? 's' : ''}</div>
@@ -3960,7 +3968,7 @@ function sectionHtml(p, s) {
   const d = p.data[s.key] || (p.data[s.key] = {});
   const branch = BRANCHES.find(b => b.key === s.branch);
   let html = `<div class="sec-branch">${p.meta.template === 'prospect' ? (branch.internal ? 'FactorLab only (not shown to them)' : 'Their plan') : esc(branch.label) + (branch.internal ? ' (not shown to the customer)' : '')}</div>
-    <div class="sec-head"><h2>${esc(s.title)}</h2>${s.model ? `<span class="dogear" title="${esc(MODEL_TIP)}" style="margin-top:9px"></span>` : ''}${(p.meta.flow || !s.core) && p.meta.template !== 'prospect' && !leavesFor(s, p).length && !(p.notes || {})[s.key] ? `<button class="qs-more" data-action="remove-section" data-key="${s.key}">Remove from this plan</button>` : ''}</div>
+    <div class="sec-head"><h2>${esc(s.title)}</h2>${s.model ? `<span class="dogear" title="${esc(MODEL_TIP)}" style="margin-top:9px"></span>` : ''}${(p.meta.flow || !coreFor(p, s)) && p.meta.template !== 'prospect' && !leavesFor(s, p).length && !(p.notes || {})[s.key] ? `<button class="qs-more" data-action="remove-section" data-key="${s.key}">Remove from this plan</button>` : ''}</div>
     ${s.intro ? `<p class="sec-intro">${esc(s.intro)}</p>` : ''}`;
   html += askBoxHtml(p, s);
   if (s.hint) html += `<div class="hint">${esc(s.hint)}</div>`;
@@ -4508,7 +4516,7 @@ function updateRemoveLink() {
 function addMoreHtml(p) {
   const flow = !!p.meta.flow;
   const px = p.meta.template === 'prospect';   // a prospect plan builds out only with the other pain areas
-  const extras = px ? SECTIONS.filter(s => pxArea(s.key) && !pxArea(s.key).retired && !inFlow(p, s.key)) : flow ? SECTIONS.filter(s => s.set !== 'prospect' && !inFlow(p, s.key)) : SECTIONS.filter(s => !s.core && (!s.set || inPlan(p, s)));
+  const extras = px ? SECTIONS.filter(s => pxArea(s.key) && !pxArea(s.key).retired && !inFlow(p, s.key)) : flow ? SECTIONS.filter(s => s.set !== 'prospect' && !inFlow(p, s.key)) : SECTIONS.filter(s => !coreFor(p, s) && (!s.set || inPlan(p, s)));
   const cards = extras.map(s => {
     const on = inPlan(p, s);
     const branch = BRANCHES.find(b => b.key === s.branch);
@@ -6746,8 +6754,8 @@ function handleClick(e) {
   }
   if (act === 'start') {
     const t = a.dataset.t, nw = pendingNew || { account: '', mode: 'launch' };
-    if (t === 'custom') { fadeSwap(() => { builder = { forPlan: null, draft: seedFlow('quick'), open: null, msg: '' }; renderAll(); }); return; }
-    fadeSwap(() => { pendingNew = null; newPlan(Object.assign({ by: nw.by || meName(), account: nw.account, mode: nw.mode, modeOther: nw.mode === 'other' ? nw.modeOther : '', rollout: nw.rollout || '', template: t }, t === 'flintco' || t === 'quick' ? { flow: seedFlow(t) } : {})); renderAll(); });
+    if (t === 'custom') { fadeSwap(() => { builder = { forPlan: null, draft: seedFlow('guided'), open: null, msg: '' }; renderAll(); }); return; }
+    fadeSwap(() => { pendingNew = null; newPlan(Object.assign({ by: nw.by || meName(), account: nw.account, mode: nw.mode, modeOther: nw.mode === 'other' ? nw.modeOther : '', rollout: nw.rollout || '', template: t }, t === 'flintco' || t === 'quick' ? { flow: seedFlow(t) } : t === 'guided' ? { light: 1 } : {})); renderAll(); });
     return;
   }
   if (act === 'present') { openPresent(); return; }
@@ -7751,7 +7759,7 @@ function usageHtml() {
   const tile = (n, l) => `<div><span>${l}</span><b>${n}</b></div>`;
   const tiles = `<section class="calc-card"><div class="calc-big usage-big">${tile(fin.filter(inWk).length, 'Finished this week')}${tile(fin.filter(in30).length, 'Finished, last 30 days')}${tile(fin.length, 'Finished, all time')}${tile(started.length, 'Plans started')}${tile(people.size, 'People building plans')}</div>
     <p class="usage-note">${started.length ? pct(started.filter(x => x.finished).length, started.length) + ' of the plans started have been finished. ' : ''}Finished means the plan was exported (PDF or plan file), shown to them with Present or the Customer window, or taken to Save to HubSpot.${early ? ` ${early} finished plan${early === 1 ? ' was' : 's were'} started before counting began, so ${early === 1 ? "it isn't" : "they aren't"} in Plans started.` : ''}</p></section>`;
-  const KIND = { prospect: 'Prospect', customer: 'Customer' }, VER = { prospect: 'Prospect', guided: 'Guided Plan, all steps', quick: 'Guided Plan', flintco: 'Flintco Plan', custom: 'Custom Build' };
+  const KIND = { prospect: 'Prospect', customer: 'Customer' }, VER = { prospect: 'Prospect', guided: 'Guided Plan', quick: 'Quick Plan', flintco: 'Flintco Plan', custom: 'Custom Build' };
   const kindRow = k => { const xs = ps.filter(x => x.kind === k), vs = k === 'customer' ? ['guided', 'quick', 'flintco', 'custom'].map(v => [v, xs.filter(x => x.version === v).length]).filter(v => v[1]).map(v => VER[v[0]] + ' ' + v[1]).join(', ') : '';
     return `<tr><th>${KIND[k]}${vs ? `<small>${esc(vs)}</small>` : ''}</th><td>${xs.filter(x => x.started).length}</td><td>${xs.filter(inWk).length}</td><td>${xs.filter(in30).length}</td><td>${xs.filter(x => x.finished).length}</td></tr>`; };
   const kinds = `<section class="calc-card"><h3>Prospect and customer plans</h3><div class="calc-scroll"><table class="calc-tbl usage-tbl"><thead><tr><th></th><th>Started</th><th>Finished this week</th><th>Last 30 days</th><th>All time</th></tr></thead><tbody>${kindRow('prospect')}${kindRow('customer')}</tbody></table></div></section>`;
