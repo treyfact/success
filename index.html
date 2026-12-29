@@ -3408,7 +3408,7 @@ function setNeed(p, mode) {
   addSections(p, fresh);
   p.meta.needAdded = added.concat(fresh.filter(k => !added.includes(k)));
 }
-function planLabel(p) { return p.meta.flow ? (p.meta.flow.name || 'Custom Build') : 'Guided Plan'; }
+function planLabel(p) { return p.meta.template === 'quick' ? 'Guided Plan' : p.meta.flow ? (p.meta.flow.name || 'Custom Build') : 'Guided Plan'; }   // Quick Plans became the Guided Plan (Keith, Dec 23, 2026)
 function addSections(p, keys) {
   if (p.meta.flow) { keys.forEach(k => { if (!inFlow(p, k)) p.meta.flow.steps.push({ key: k }); }); return; }
   p.meta.sections = p.meta.sections || [];
@@ -3609,10 +3609,10 @@ function startHtml() {
     <div class="start-eyebrow">${p ? 'This plan' : 'New plan'}${nw.account ? ' · ' + esc(nw.account) : ''}</div>
     <h1 class="start-h">Pick a starting point</h1>
     <div class="start-list">
-      ${opt('guided', 'Guided Plan', 'Start here if you\'re unsure. The core steps every account needs; build out as you learn the account.', (GUIDED_STEPS().length + 1) + ' steps')}
-      ${opt('quick', 'Quick Plan', 'For a customer with limited time: their goal, the change, where they stand, who owns it and what happens next. Add steps later if you need them.', (QUICK_STEPS.length + 1) + ' steps')}
-      ${opt('flintco', 'Flintco Plan', "Barry's 2027 model plan, step by step, from the objective to the ready test.", (FLINTCO_STEPS.length + 1) + ' steps')}
-      ${opt('custom', 'Custom Build', 'Choose the steps, their order and the questions before you start.', 'You pick')}
+      ${opt('quick', 'Guided Plan', 'Start here. Their goal, the change, where they stand, who owns it and what happens next. Add more steps any time with Build out this plan.', (QUICK_STEPS.length + 1) + ' steps')}
+      ${opt('custom', 'Custom Build', 'Choose the steps, their order and the questions before you start, including the Flintco Plan steps.', 'You pick')}
+      ${now === 'guided' ? opt('guided', 'Guided Plan, all steps', 'The longer Guided Plan this plan started on, with recognition, economics and risks.', (GUIDED_STEPS().length + 1) + ' steps') : ''}
+      ${now === 'flintco' ? opt('flintco', 'Flintco Plan', "Barry's 2027 model plan, step by step, from the objective to the ready test.", (FLINTCO_STEPS.length + 1) + ' steps') : ''}
     </div>
     <div class="start-foot"><button class="btn ghost" data-action="start-back">${p ? 'Back: Account basics' : 'Back'}</button><span style="font-size:12.5px;color:var(--faint)">${p ? 'Anything you have written stays in the plan.' : 'Steps can be added or changed later.'}</span></div>
   </div>`;
@@ -3645,7 +3645,7 @@ function switchStart(p, t) {
     return;
   }
   if (t === now && !(t === 'guided' && p.meta.flow)) { fadeSwap(() => { repick = false; currentSec = 'basics'; renderAll(); }); return; }
-  if (!confirm('Switch this plan to the ' + ({ flintco: 'Flintco Plan', quick: 'Quick Plan' }[t] || 'Guided Plan') + ' steps? Answers in other steps are set aside and come back if you switch back.')) return;
+  if (!confirm('Switch this plan to the ' + ({ flintco: 'Flintco Plan', quick: 'Guided Plan' }[t] || 'longer Guided Plan') + ' steps? Answers in other steps are set aside and come back if you switch back.')) return;
   const shape = shelf[t] || (t === 'flintco' || t === 'quick' ? seedFlow(t) : { sections: [] });
   shelveCurrent(p, t);
   if (shape.steps) { p.meta.flow = clone(shape); p.meta.sections = []; }
@@ -3676,7 +3676,7 @@ function loadBuilds() { try { return JSON.parse(localStorage.getItem(BUILDS_KEY)
 function storeBuilds(all) { try { localStorage.setItem(BUILDS_KEY, JSON.stringify(all)); return true; } catch (e) { return false; } }
 function seedFlow(kind) {
   if (kind === 'flintco') return { name: 'Flintco Plan', steps: FLINTCO_STEPS.map(k => ({ key: k })), own: {} };
-  if (kind === 'quick') return { name: 'Quick Plan', steps: QUICK_STEPS.map(k => ({ key: k })), own: {} };
+  if (kind === 'quick') return { name: 'Guided Plan', steps: QUICK_STEPS.map(k => ({ key: k })), own: {} };
   if (kind === 'prospect') return { name: 'Prospect plan', steps: PX_BASE.concat([PX_END]).map(k => ({ key: k })), own: {} };
   if (kind === 'empty') return { name: '', steps: [], own: {} };
   if (kind && kind.startsWith('build:')) { const b = loadBuilds()[kind.slice(6)]; if (b) return clone({ name: b.name, steps: b.steps || [], own: b.own || {} }); }
@@ -3711,7 +3711,7 @@ function builderHtml() {
     <p class="sec-intro">Pick the steps, put them in order and make them your own. Account basics always comes first. Save a build to use it again, or share the file so the team runs the same one.</p>
     <div class="bld-head">
       <div class="field"><label for="bName">Name this build</label><input type="text" id="bName" data-b="name" value="${esc(f.name)}" placeholder="e.g. Renewal plan, short"></div>
-      <div class="field"><label for="bSeed">Start from</label><select id="bSeed"><option value="guided">Guided Plan steps</option><option value="flintco">Flintco Plan steps</option>${builds.map(x => `<option value="build:${x.id}">Saved: ${esc(x.name)}</option>`).join('')}<option value="empty">Nothing, start empty</option></select></div>
+      <div class="field"><label for="bSeed">Start from</label><select id="bSeed"><option value="quick">Guided Plan steps</option><option value="guided">All the core steps</option><option value="flintco">Flintco Plan steps</option>${builds.map(x => `<option value="build:${x.id}">Saved: ${esc(x.name)}</option>`).join('')}<option value="empty">Nothing, start empty</option></select></div>
       <button class="btn" data-bact="seed">Use these</button>
     </div>
     <div class="bld-count">${n + 1} step${n ? 's' : ''}</div>
@@ -3787,7 +3787,7 @@ function builderClick(e) {
   else if (act === 'seed') {
     const v = document.getElementById('bSeed').value;
     if (f.steps.length && !confirm('Replace the steps below with these?')) return;
-    const typed = f.name && f.name !== 'Flintco Plan' ? f.name : '';
+    const typed = f.name && !['Flintco Plan', 'Guided Plan', 'Quick Plan'].includes(f.name) ? f.name : '';
     builder.draft = seedFlow(v); if (typed) builder.draft.name = typed; builder.open = null;
   }
   else if (act === 'save-build') {
@@ -6746,7 +6746,7 @@ function handleClick(e) {
   }
   if (act === 'start') {
     const t = a.dataset.t, nw = pendingNew || { account: '', mode: 'launch' };
-    if (t === 'custom') { fadeSwap(() => { builder = { forPlan: null, draft: seedFlow('guided'), open: null, msg: '' }; renderAll(); }); return; }
+    if (t === 'custom') { fadeSwap(() => { builder = { forPlan: null, draft: seedFlow('quick'), open: null, msg: '' }; renderAll(); }); return; }
     fadeSwap(() => { pendingNew = null; newPlan(Object.assign({ by: nw.by || meName(), account: nw.account, mode: nw.mode, modeOther: nw.mode === 'other' ? nw.modeOther : '', rollout: nw.rollout || '', template: t }, t === 'flintco' || t === 'quick' ? { flow: seedFlow(t) } : {})); renderAll(); });
     return;
   }
@@ -7751,7 +7751,7 @@ function usageHtml() {
   const tile = (n, l) => `<div><span>${l}</span><b>${n}</b></div>`;
   const tiles = `<section class="calc-card"><div class="calc-big usage-big">${tile(fin.filter(inWk).length, 'Finished this week')}${tile(fin.filter(in30).length, 'Finished, last 30 days')}${tile(fin.length, 'Finished, all time')}${tile(started.length, 'Plans started')}${tile(people.size, 'People building plans')}</div>
     <p class="usage-note">${started.length ? pct(started.filter(x => x.finished).length, started.length) + ' of the plans started have been finished. ' : ''}Finished means the plan was exported (PDF or plan file), shown to them with Present or the Customer window, or taken to Save to HubSpot.${early ? ` ${early} finished plan${early === 1 ? ' was' : 's were'} started before counting began, so ${early === 1 ? "it isn't" : "they aren't"} in Plans started.` : ''}</p></section>`;
-  const KIND = { prospect: 'Prospect', customer: 'Customer' }, VER = { prospect: 'Prospect', guided: 'Guided Plan', quick: 'Quick Plan', flintco: 'Flintco Plan', custom: 'Custom Build' };
+  const KIND = { prospect: 'Prospect', customer: 'Customer' }, VER = { prospect: 'Prospect', guided: 'Guided Plan, all steps', quick: 'Guided Plan', flintco: 'Flintco Plan', custom: 'Custom Build' };
   const kindRow = k => { const xs = ps.filter(x => x.kind === k), vs = k === 'customer' ? ['guided', 'quick', 'flintco', 'custom'].map(v => [v, xs.filter(x => x.version === v).length]).filter(v => v[1]).map(v => VER[v[0]] + ' ' + v[1]).join(', ') : '';
     return `<tr><th>${KIND[k]}${vs ? `<small>${esc(vs)}</small>` : ''}</th><td>${xs.filter(x => x.started).length}</td><td>${xs.filter(inWk).length}</td><td>${xs.filter(in30).length}</td><td>${xs.filter(x => x.finished).length}</td></tr>`; };
   const kinds = `<section class="calc-card"><h3>Prospect and customer plans</h3><div class="calc-scroll"><table class="calc-tbl usage-tbl"><thead><tr><th></th><th>Started</th><th>Finished this week</th><th>Last 30 days</th><th>All time</th></tr></thead><tbody>${kindRow('prospect')}${kindRow('customer')}</tbody></table></div></section>`;
