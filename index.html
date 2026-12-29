@@ -6121,8 +6121,7 @@ function exactPages0(p, customer) {
   // ---- 03 How we'll know it's working ----
   const tiles = U('c3.tiles'), seen = U('c3.seen');
   const tileHtml = tiles.length ? [].concat(...[tiles.slice(0, 4), tiles.slice(4, 8), tiles.slice(8)].filter(x => x.length).map(ts => `<div class="np-tiles ex-b" style="grid-template-columns:repeat(${ts.length},minmax(0,1fr))">${ts.map(l => `<div class="np-tile">${l.row.big ? `<div class="v">${T('c3.tiles', l, 'big')}</div>` : ''}<div class="t">${T('c3.tiles', l, 'what')}${l.row.about ? ` <span class="np-about-i">(${T('c3.tiles', l, 'about')})</span>` : ''}</div>${l.row.kind ? `<div class="np-kind">${esc(proofTag(/^see$/i.test(l.row.kind) ? 'see' : l.row.kind))}</div>` : ''}${wait(l)}</div>`).join('')}</div>`)) : [];
-  const seenHtml = seen.length ? block("What you've told us so far", `<div class="np-notes">${seen.map(l => `<p>${!said(l) ? T('c3.seen', l, 'what') : `"<span data-sp="${esc('c3.seen:' + l.id + '.what')}">${esc(inQ(l.row.what))}</span>"`}${l.row.about ? ` (${T('c3.seen', l, 'about')})` : ''} ${esc(l.row.who || '')}${wait(l)}</p>`).join('')}</div>`) : '';
-  const more3 = U('c3.more');
+  const more3 = U('c3.more'), seenHtml = seen.length ? block(more3.length ? 'From our conversations' : "What you've told us so far",   /* a note under it can be something FactorLab said */ `<div class="np-notes">${seen.map(l => `<p>${!said(l) ? T('c3.seen', l, 'what') : `"<span data-sp="${esc('c3.seen:' + l.id + '.what')}">${esc(inQ(l.row.what))}</span>"`}${l.row.about ? ` (${T('c3.seen', l, 'about')})` : ''} ${esc(l.row.who || '')}${wait(l)}</p>`).join('')}</div>`) : '';
   add(3, "How we'll know it's working", [...tileHtml, m.mode === 'renew' ? '' : resHtml, table('', 'c3.checks', U('c3.checks'), [['when', 'When', 20], ['what', 'What happens', 48], ['how', "How we'll know", 32]], 1), seenHtml,
     more3.length ? `<div class="np-notes ex-b">${more3.map(l => `<p><b>${T('c3.more', l, 'label')}${l.row.label ? ':' : ''}</b> ${T('c3.more', l, 'text')}${wait(l)}</p>`).join('')}</div>` : ''], "Add They'll call this worth it when on Their goal.");
   // ---- 04 Owners and next steps ----
@@ -8875,7 +8874,7 @@ function fillPrompt(p, withTranscript) {
     '10. Only put a date where it was agreed for that exact thing. A start date is not a follow-up meeting. Give dates the way they said them ("June 3", "early May"). When they named a day ("this Thursday", "Monday") and you know the date of the call, write both: "Thursday, December 17". Never write "the day after the call". Don\'t work out any other date.'
       + ' When a question asks for YYYY-MM-DD, use the year that comes next after the call.',
     '11. Write every line so it makes sense on its own to someone who wasn\'t on the call: a full statement, never just "Yes" or "Both", never "the summary" or "that report" without saying which. Keep a "no" a "no".',
-    '12. Doubts about a person, internal politics, contract terms and other vendors never go on a page or in an answer: they go in "other". Price goes in "pricing" (rule 17).',
+    '12. Doubts about a person, internal politics, contract terms and other vendors never go on a page or in an answer: they go in "other". A step or request about price says only that ("Send the renewal number"), never how many offers there are, for how long, or how much off. Price goes in "pricing" (rule 17).',
     '13. Questions the teammate should still ask go in "followups", with the step they belong to. So does anything you had to guess.',
     '14. Never write placeholders like "Not discussed", "TBD" or "N/A". Leave it out instead.',
     '15. A quote that points at something it doesn\'t name ("an issue", "that problem", "it") means nothing to someone who wasn\'t there. Pick a line that makes sense on its own, or fill the "what it\'s about" part in one short sentence from the call.',
@@ -9149,10 +9148,14 @@ function noDates(B, t) {
 const nearDay = (B, far) => far === 0 || (far >= -1 && far <= 7 && ['today', 'tomorrow', 'week', 'morning', 'yesterday', 'afternoon'].some(w => B.words.has(w)));
 /* The month of the call itself, and the one before or after it when they said "last month" or "next month". A day in it still has to be said. */
 function callMonth(B, x) { if (!B.date) return false; const at = +B.date.slice(5, 7) - 1, M = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'], said = w => (' ' + B.n + ' ').includes(' ' + w + ' month '); return M[at] === x || (said('last') && M[(at + 11) % 12] === x) || (said('next') && M[(at + 1) % 12] === x); }
+/* Asking for "the renewal number" is fine; how many offers, how long or how much off is contract talk. */
+const TERMS_HINT = /\b(?:both|two|three|either) (?:of the )?(?:renewal|price|pricing|contract|quote)s?(?: (?:numbers?|options?|offers?|prices?))?\b|\b(?:both|two|three) (?:prices|quotes|offers)\b|\b(?:one|two|three|multi|1|2|3)[- ]year (?:price|pricing|offer|deal|contract|number|renewal|option|term|agreement|discount)s?\b|\b(?:discount|per[- ]user|per seat)\b/i;
 /* What's wrong with a line for their pages, in plain words. Empty means it passed. */
 function lineFlags(B, def, l) {
   const out = [], chat = /^confirmed/i.test(l.quote || ''), full = pgFull(def, l);
+  if (TERMS_HINT.test(full)) out.push('It hints at price or contract terms, which stay off their pages');
   if (chat) return out;
+  if (['p2.heard', 'p2.numbers'].includes(def.k) && B.on) { const qs = String(l.quote || '').split('\n').filter(q => q.trim()).map(q => exactIn(B, q)); if (qs.length && qs.every(h => h && speakerSide(B, h.who) === 'us')) out.push('Someone from FactorLab said this, not the customer'); }   // these print as what they told us
   if (!String(l.quote || '').trim()) out.push('No quote from the call backs this up');
   if (!B.on) { if (def.exact) out.push("The transcript isn't on this page, so these words weren't checked"); return out; }
   if (l.quote && String(l.quote).split('\n').some(q => q.trim() && !/^confirmed/i.test(q.trim()) && !backed(B, q))) out.push("Its quote isn't in the transcript");
