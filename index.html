@@ -3091,6 +3091,7 @@ function readyChecks(plan) {
     (() => { const ps = plan.meta.template === 'prospect' ? 'pxTop' : vis.includes('goal') ? 'goal' : 'fcObjective'; return { id: 'pxPain', label: "What's getting in their way is written in their words (it leads the page 1 headline)", ok: !!hlOk(d(ps).pain), tip: String(d(ps).pain || '').trim() && !hlOk(d(ps).pain) ? 'Keep it under 120 characters so it fits a headline' : '', sec: ps }; })(),
     ...(readsOn(plan).length ? [(() => { const k = readsOn(plan)[0].split('.'); return { id: 'pxReads', label: 'Every rating on their copy is their own number', ok: false, tip: readsOn(plan).length + ' rating' + (readsOn(plan).length > 1 ? 's are' : ' is') + ' our read from the call. ' + (readsOn(plan).length > 1 ? "They stay" : 'It stays') + ' off their copy until you confirm with them.', sec: k[0] }; })()] : []),
     (() => { const hit = headTells(plan); return { id: 'pxHuman', label: 'The headlines read like a person wrote them, not a slogan', ok: !hit, tip: hit ? `"${hit.hit}" in ${hit.where}: say it the way you would on the phone.` : '', sec: hit ? hit.sec : 'basics', shows: 'basics' }; })(),
+    (() => { const o = docOver(plan)[0]; return { id: 'pxFits', label: 'Nothing on their copy is cut off at the bottom of a page', ok: !o, tip: o ? `Page ${o.n} has more than fits, even in smaller type. Shorten a long answer on it, or take a row out.` : '', sec: 'basics', shows: 'basics' }; })(),
     (() => { const g = docGaps(plan)[0], h = g ? gapHint(plan, g) : null; return { id: 'pxRoom', label: 'Every page of their copy is full, with no big empty space', ok: !h, tip: h ? `Page ${g.n} is ${Math.round(g.free * 100)}% empty. Answer "${h.label}" on ${h.step} to fill it.` : '', sec: h ? h.sec : 'basics', shows: 'basics' }; })(),
     (() => { const bad = headWhy(plan); return { id: 'pxHeads', label: 'Every headline is one clear, complete statement that fits its page', ok: !bad, tip: bad ? bad.tip : '', sec: bad ? bad.sec : 'basics', shows: 'basics' }; })(),
     ...(() => { const L = accuracyList(plan), one = k => L.find(x => x.id === k), row = (id, k, label, sec) => { const x = one(k); return { id, label, ok: !x, tip: x ? x.text + '.' : '', sec: x && x.sec === 'lines' ? 'lines' : sec || 'finish', shows: 'basics' }; };
@@ -4890,7 +4891,7 @@ function docWrap(p, customer, pages) {
   const m = p.meta, logo = docLogo(), n = pages.length;
   const their = m.logo ? `<img class="doc-their" alt="${esc(m.account || 'Their logo')}" src="${esc(m.logo)}" style="${logoBox(m.logoRatio)}"><span class="doc-logo-sep"></span>` : '';
   const foot = customer ? '' : 'FactorLab internal' + (m.csm ? ' · ' + esc(m.csm) : '') + ' · Updated ' + esc(fmtDate((m.updated || '').slice(0, 10)));   // the customer copy carries just page numbers
-  return docEdited(p, `<div class="doc"><div class="doc-pages">${pages.map((pg, i) => `<section class="doc-page"${pg.ex ? ' data-ex="1"' : ''}>
+  return docEdited(p, `<div class="doc"${m.exact ? ' data-exact="1"' : ''}><div class="doc-pages">${pages.map((pg, i) => `<section class="doc-page"${pg.ex ? ' data-ex="1"' : ''}>
     <header class="doc-head"><div><div class="doc-eyebrow">${planYear(p)} Success plan${customer ? '' : ' · internal'}</div><div class="doc-account">${esc(m.account || 'Untitled plan')}</div></div><div class="doc-logos">${their}${logo ? `<img class="doc-logo" alt="FactorLab" src="${logo}">` : ''}</div></header>
     ${pg.head ? `<div class="np-top"><div class="np-kicker">${esc(pg.kicker || '')}</div><h2 class="np-head${pg.big ? ' big' : ''}${String(pg.head).replace(/<[^>]+>/g, '').length > 150 ? ' long' : ''}"${pg.spHead ? ` data-sp="${esc(pg.spHead)}"` : ''}>${pg.big ? pg.head : esc(pg.head)}</h2>${pg.waitHead || ''}${pg.sub ? `<p class="np-sub"${pg.spSub ? ` data-sp="${esc(pg.spSub)}"` : ''}>${esc(pg.sub)}</p>${pg.waitSub || ''}` : ''}</div>` : pg.title ? `<h2 class="doc-title">${esc(pg.title)}</h2>` : ''}
     <div class="doc-body">${pg.body}${(pg.fill || []).filter(Boolean).length ? `<div class="np-fills">${pg.fill.filter(Boolean).map(h => Array.isArray(h) ? h.filter(Boolean).map((x, j) => `<div class="np-fill"${j ? ' data-or="1"' : ''}>${x}</div>`).join('') : `<div class="np-fill">${h}</div>`).join('')}</div>` : ''}</div>
@@ -6455,6 +6456,31 @@ function pageFree(pg) {
   body.querySelectorAll('*').forEach(el => { const r = el.getBoundingClientRect(); if (r.height && r.width) bottom = Math.max(bottom, r.bottom); });
   return Math.max(0, (br.bottom - bottom) / br.height);
 }
+/* Nothing is ever cut off at the bottom of a page (Scott F, Dec 29, 2026: page 3's last checkpoint row was cut in
+   half once a year-long plan added rows under long "worth it" tiles). When a page's own content runs past the
+   bottom, everything in its body is set a step smaller (type, line height and the space between), 5% at a time,
+   down to 70%, until it fits; the headline stays as it is. Returns false if even 70% doesn't fit, which the ready
+   check then names (docOver). Plans that print only what was said use fitPage() alone, which carries the rest on to
+   a new page; other plans shrink first, and carry on only when 70% isn't enough. */
+function bodyFit(body) {
+  if (!body || body.scrollHeight <= body.clientHeight + 1 || !body.clientHeight) return true;
+  const win = body.ownerDocument.defaultView, els = [body, ...body.querySelectorAll('*')];
+  const PROPS = ['font-size', 'line-height', 'padding-top', 'padding-bottom', 'margin-top', 'margin-bottom', 'row-gap'];
+  const base = els.map(el => { const cs = win.getComputedStyle(el); return PROPS.map(k => { const v = cs.getPropertyValue(k); return /px$/.test(v) ? parseFloat(v) : null; }); });
+  for (let f = 0.95; f >= 0.699; f -= 0.05) {
+    els.forEach((el, i) => PROPS.forEach((k, j) => { const v = base[i][j]; if (v) el.style.setProperty(k, (v * f).toFixed(2) + 'px', 'important'); }));
+    if (body.scrollHeight <= body.clientHeight + 1) return true;
+  }
+  return false;
+}
+function fitAny(pg, body) {
+  if (!pg.closest('[data-exact]') && body && body.scrollHeight > body.clientHeight + 1) {
+    const els = [body, ...body.querySelectorAll('*')], was = els.map(e => e.getAttribute('style'));
+    if (bodyFit(body)) return { over: false, small: true, split: 0 };
+    els.forEach((e, i) => { if (was[i] == null) e.removeAttribute('style'); else e.setAttribute('style', was[i]); });
+  }
+  return fitPage(pg);
+}
 function docBakeRun(html, tight) {
   const st = bakeStage(); st.innerHTML = html; const gaps = [], fits = [];
   if (tight) st.querySelectorAll('.doc-page[data-ex]').forEach(pg => { fitScale(pg, tight); pg.querySelectorAll('.doc-body *').forEach(e => { delete e._fit; }); });
@@ -6468,8 +6494,8 @@ function docBakeRun(html, tight) {
       if (body.scrollHeight > body.clientHeight + 1) { f.remove(); kept = false; }   // doesn't fit: try the next one
     });
     const fl = pg.querySelector('.np-fills'); if (fl && !fl.children.length) fl.remove();
-    const kick = (pg.querySelector('.np-kicker') || pg.querySelector('.doc-title') || {}).textContent || '', f = fitPage(pg); fits.push(Object.assign(f, { n: i + 1, name: kick.replace(/^\d+\s*\/\s*/, '') }));
-    gaps.push({ n: i + 1, kicker: (pg.querySelector('.np-kicker') || {}).textContent || '', free: f.split ? 0 : pageFree(pg) });
+    const kick = (pg.querySelector('.np-kicker') || pg.querySelector('.doc-title') || {}).textContent || '', f = fitAny(pg, body); fits.push(Object.assign(f, { n: i + 1, name: kick.replace(/^\d+\s*\/\s*/, '') }));
+    gaps.push({ n: i + 1, kicker: (pg.querySelector('.np-kicker') || {}).textContent || '', free: f.split || f.over ? 0 : pageFree(pg), over: f.over });
   });
   if (fits.some(f => f.split) && st.querySelector('.doc-page[data-ex]')) fitJoin(st);
   if (fits.some(f => f.split)) { const all = [...st.querySelectorAll('.doc-page')]; all.forEach((pg, i) => { const n = pg.querySelector('.doc-foot span:last-child'); if (n) n.textContent = 'Page ' + (i + 1) + ' of ' + all.length; }); }
@@ -6488,6 +6514,7 @@ function docBakeGet(html) {
   return r;
 }
 function docBake(html) { try { return docBakeGet(html).html; } catch (e) { return html; } }
+function docOver(p) { try { return docBakeGet(presentHtml(p, true)).gaps.filter(g => g.over); } catch (e) { return []; } }
 function docGaps(p) { try { return docBakeGet(presentHtml(p, true)).gaps.filter(g => g.free > GAP_LIMIT); } catch (e) { return []; } }
 function docFitText(root) {
   if (!root || (root.closest && root.closest('.flow')) || root.classList && root.classList.contains('flow')) return;
