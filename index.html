@@ -3042,6 +3042,7 @@ function readyChecks(plan) {
     (() => { const ps = plan.meta.template === 'prospect' ? 'pxTop' : vis.includes('goal') ? 'goal' : 'fcObjective'; return { id: 'pxPain', label: "What's getting in their way is written in their words (it leads the page 1 headline)", ok: !!hlOk(d(ps).pain), tip: String(d(ps).pain || '').trim() && !hlOk(d(ps).pain) ? 'Keep it under 120 characters so it fits a headline' : '', sec: ps }; })(),
     ...(readsOn(plan).length ? [(() => { const k = readsOn(plan)[0].split('.'); return { id: 'pxReads', label: 'Every rating on their copy is their own number', ok: false, tip: readsOn(plan).length + ' rating' + (readsOn(plan).length > 1 ? 's are' : ' is') + ' our read from the call. ' + (readsOn(plan).length > 1 ? "They stay" : 'It stays') + ' off their copy until you confirm with them.', sec: k[0] }; })()] : []),
     (() => { const hit = headTells(plan); return { id: 'pxHuman', label: 'The headlines read like a person wrote them, not a slogan', ok: !hit, tip: hit ? `"${hit.hit}" in ${hit.where}: say it the way you would on the phone.` : '', sec: hit ? hit.sec : 'basics', shows: 'basics' }; })(),
+    (() => { const o = docOver(plan)[0]; return { id: 'pxFits', label: 'Nothing on their copy is cut off at the bottom of a page', ok: !o, tip: o ? `Page ${o.n} has more than fits, even in smaller type. Shorten a long answer on it, or take a row out.` : '', sec: 'basics', shows: 'basics' }; })(),
     (() => { const g = docGaps(plan)[0], h = g ? gapHint(plan, g) : null; return { id: 'pxRoom', label: 'Every page of their copy is full, with no big empty space', ok: !h, tip: h ? `Page ${g.n} is ${Math.round(g.free * 100)}% empty. Answer "${h.label}" on ${h.step} to fill it.` : '', sec: h ? h.sec : 'basics', shows: 'basics' }; })(),
     (() => { const bad = headWhy(plan); return { id: 'pxHeads', label: 'Every headline is one clear, complete statement that fits its page', ok: !bad, tip: bad ? bad.tip : '', sec: bad ? bad.sec : 'basics', shows: 'basics' }; })(),
     { id: 'verified', label: 'No placeholder numbers or unverified marketing figures (tick it under More details in Account basics)', ok: !!plan.meta.verified, sec: 'basics' }
@@ -5844,6 +5845,22 @@ function pageFree(pg) {
   body.querySelectorAll('*').forEach(el => { const r = el.getBoundingClientRect(); if (r.height && r.width) bottom = Math.max(bottom, r.bottom); });
   return Math.max(0, (br.bottom - bottom) / br.height);
 }
+/* Nothing is ever cut off at the bottom of a page (Scott F, Dec 29, 2026: page 3's last checkpoint row was cut in
+   half once a year-long plan added rows under long "worth it" tiles). When a page's own content runs past the
+   bottom, everything in its body is set a step smaller (type, line height and the space between), 5% at a time,
+   down to 70%, until it fits; the headline stays as it is. Returns false if even 70% doesn't fit, which the ready
+   check then names (docOver). */
+function bodyFit(body) {
+  if (!body || body.scrollHeight <= body.clientHeight + 1 || !body.clientHeight) return true;
+  const win = body.ownerDocument.defaultView, els = [body, ...body.querySelectorAll('*')];
+  const PROPS = ['font-size', 'line-height', 'padding-top', 'padding-bottom', 'margin-top', 'margin-bottom', 'row-gap'];
+  const base = els.map(el => { const cs = win.getComputedStyle(el); return PROPS.map(k => { const v = cs.getPropertyValue(k); return /px$/.test(v) ? parseFloat(v) : null; }); });
+  for (let f = 0.95; f >= 0.699; f -= 0.05) {
+    els.forEach((el, i) => PROPS.forEach((k, j) => { const v = base[i][j]; if (v) el.style.setProperty(k, (v * f).toFixed(2) + 'px', 'important'); }));
+    if (body.scrollHeight <= body.clientHeight + 1) return true;
+  }
+  return false;
+}
 function docBakeRun(html) {
   const st = bakeStage(); st.innerHTML = html; const gaps = [];
   st.querySelectorAll('.doc-page').forEach((pg, i) => {
@@ -5855,7 +5872,8 @@ function docBakeRun(html) {
       if (body.scrollHeight > body.clientHeight + 1) { f.remove(); kept = false; }   // doesn't fit: try the next one
     });
     const fl = pg.querySelector('.np-fills'); if (fl && !fl.children.length) fl.remove();
-    gaps.push({ n: i + 1, kicker: (pg.querySelector('.np-kicker') || {}).textContent || '', free: pageFree(pg) });
+    const over = !bodyFit(body);
+    gaps.push({ n: i + 1, kicker: (pg.querySelector('.np-kicker') || {}).textContent || '', free: over ? 0 : pageFree(pg), over });
   });
   const out = { html: st.innerHTML, gaps }; st.innerHTML = '';
   return out;
@@ -5868,6 +5886,7 @@ function docBakeGet(html) {
   return r;
 }
 function docBake(html) { try { return docBakeGet(html).html; } catch (e) { return html; } }
+function docOver(p) { try { return docBakeGet(presentHtml(p, true)).gaps.filter(g => g.over); } catch (e) { return []; } }
 function docGaps(p) { try { return docBakeGet(presentHtml(p, true)).gaps.filter(g => g.free > GAP_LIMIT); } catch (e) { return []; } }
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { bakeCache.clear(); const pr = document.getElementById('present'); if (pr && pr.classList.contains('show')) openPresent(true); });
 function docFitText(root) {
